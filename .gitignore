@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+
+# Environment variables & secrets (API keys, JWT secrets, SSO credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local SQLite database files
+backend/data/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
