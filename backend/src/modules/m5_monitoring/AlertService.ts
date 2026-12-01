@@ -11,6 +11,7 @@ export interface Alert {
   level: AlertLevel;
   status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
   createdAt: string;
+  lastDetectedAt: string;
   resolvedAt?: string | null;
 }
 
@@ -25,25 +26,29 @@ export class AlertService {
     return openAlerts[0] ?? null;
   }
 
+  findAlertById(alertId: string): Alert | undefined {
+    return this.store.findById<Alert>('alerts', alertId);
+  }
+
   createOrUpdateAlert(hub: Hub, rate: number, level: AlertLevel): Alert {
     const existing = this.findOpenAlert(hub);
     if (existing) {
       existing.usageRate = rate;
       existing.level = level;
+      existing.lastDetectedAt = new Date().toISOString();
       this.store.save('alerts', existing.alertId, existing);
-      if (level === AlertLevel.OVERLOAD) {
-        this.notifyOperators(existing);
-      }
       return existing;
     }
 
+    const detectedAt = new Date().toISOString();
     const alert: Alert = {
       alertId: uuidv4(),
       hubId: hub.hubId,
       usageRate: rate,
       level,
       status: 'OPEN',
-      createdAt: new Date().toISOString(),
+      createdAt: detectedAt,
+      lastDetectedAt: detectedAt,
     };
     this.store.save('alerts', alert.alertId, alert);
     this.notifyOperators(alert);
@@ -61,14 +66,6 @@ export class AlertService {
     alert.status = 'RESOLVED';
     alert.resolvedAt = new Date().toISOString();
     this.store.save('alerts', alert.alertId, alert);
-  }
-
-  acknowledgeAlert(alertId: string): void {
-    const alert = this.store.findById<Alert>('alerts', alertId);
-    if (alert) {
-      alert.status = 'ACKNOWLEDGED';
-      this.store.save('alerts', alertId, alert);
-    }
   }
 
   notifyOperators(alert: Alert): void {

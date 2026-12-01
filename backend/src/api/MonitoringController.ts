@@ -55,7 +55,13 @@ export class MonitoringController {
   }
 
   handleAcknowledgeAlert(req: Request, res: Response): void {
-    this.alertService.acknowledgeAlert(String(req.params.alertId));
-    res.json({ success: true, message: 'Alert acknowledged' });
+    const alert = this.alertService.findAlertById(String(req.params.alertId));
+    if (!alert || alert.status !== 'OPEN') {
+      res.status(404).json({ success: false, message: 'Open alert not found' });
+      return;
+    }
+
+    this.alertService.resolveAlert(alert);
+    res.json({ success: true, message: 'Alert resolved' });
   }
 }
