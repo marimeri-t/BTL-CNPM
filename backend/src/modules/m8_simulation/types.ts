@@ -32,8 +32,13 @@ export interface SimulationMetrics {
   hubId: string;
   peakUtilization: number;
   unmetDemandCount: number;
+  unmetDemandRate: number;
+  parkingCongestionRate: number;
+  chargingUtilization: number;
+  averageChargingWaitMinutes: number;
   estimatedWaitMinutes: number;
   overloadRisk: boolean;
+  overloadedHubCount: number;
 }
 
 export interface Recommendation {

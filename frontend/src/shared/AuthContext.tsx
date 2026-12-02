@@ -2,21 +2,31 @@ import React, { createContext, useContext, useState } from 'react';
 import { AuthState, Role } from './types';
 
 interface AuthContextValue extends AuthState {
-  setAuth: (token: string, userId: string, role: Role) => void;
+  setAuth: (token: string, userId: string, role: Role, fullName?: string, email?: string) => void;
   clearAuth: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [auth, setAuthState] = useState<AuthState>({ token: null, userId: null, role: null });
+  const [auth, setAuthState] = useState<AuthState>(() => {
+    try {
+      const saved = localStorage.getItem('smartmove-auth');
+      return saved ? JSON.parse(saved) as AuthState : { token: null, userId: null, role: null };
+    } catch {
+      return { token: null, userId: null, role: null };
+    }
+  });
 
-  const setAuth = (token: string, userId: string, role: Role) => {
-    setAuthState({ token, userId, role });
+  const setAuth = (token: string, userId: string, role: Role, fullName?: string, email?: string) => {
+    const next = { token, userId, role, fullName: fullName ?? null, email: email ?? null };
+    setAuthState(next);
+    localStorage.setItem('smartmove-auth', JSON.stringify(next));
   };
 
   const clearAuth = () => {
     setAuthState({ token: null, userId: null, role: null });
+    localStorage.removeItem('smartmove-auth');
   };
 
   return <AuthContext.Provider value={{ ...auth, setAuth, clearAuth }}>{children}</AuthContext.Provider>;

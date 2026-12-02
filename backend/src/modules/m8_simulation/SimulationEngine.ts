@@ -61,16 +61,39 @@ export class SimulationEngine {
   evaluateServiceCapacity(state: SimulationState, params: ScenarioParameters): SimulationMetrics {
     const hub = state.hubs.find((h) => h.hubId === params.hubId) ?? state.hubs[0];
     const baseVehicles = hub ? Math.max(1, hub.availableVehicles) : 4;
-    const simulatedDemand = Math.ceil(baseVehicles * params.demandMultiplier);
+    // Demand multipliers belong to demand driven scenarios. Port failures and
+    // full parking scenarios alter capacity only, leaving the baseline demand intact.
+    const demandMultiplier =
+      params.scenarioType === ScenarioType.DEMAND_SURGE || params.scenarioType === ScenarioType.CHARGING_SURGE
+        ? params.demandMultiplier
+        : 1;
+    const simulatedDemand = Math.ceil(baseVehicles * demandMultiplier);
     const unmetDemandCount = Math.max(0, simulatedDemand - baseVehicles);
-    const peakUtilization = Math.min(1, simulatedDemand / Math.max(1, baseVehicles + (hub?.freeSlots ?? 4)));
+    const availableSlots = params.scenarioType === ScenarioType.HUB_FULL_PARKING ? 0 : hub?.freeSlots ?? 4;
+    const availablePorts = Math.max(
+      0,
+      (hub?.freePorts ?? 2) - (params.scenarioType === ScenarioType.PORT_FAILURE ? params.failedPortCount ?? 1 : 0),
+    );
+    const parkingCapacity = Math.max(1, baseVehicles + availableSlots);
+    const chargingCapacity = Math.max(1, baseVehicles + availablePorts);
+    const parkingCongestionRate = Math.min(1, simulatedDemand / parkingCapacity);
+    const chargingUtilization = Math.min(1, simulatedDemand / chargingCapacity);
+    const peakUtilization = Math.max(parkingCongestionRate, chargingUtilization);
+    const chargingOverflow = Math.max(0, simulatedDemand - chargingCapacity);
+    const averageChargingWaitMinutes = chargingOverflow * 12;
+    const overloadRisk = peakUtilization >= 0.85 || params.scenarioType === ScenarioType.PORT_FAILURE;
 
     return {
       hubId: params.hubId,
       peakUtilization: Math.round(peakUtilization * 100) / 100,
       unmetDemandCount,
+      unmetDemandRate: simulatedDemand === 0 ? 0 : Math.round((unmetDemandCount / simulatedDemand) * 100) / 100,
+      parkingCongestionRate: Math.round(parkingCongestionRate * 100) / 100,
+      chargingUtilization: Math.round(chargingUtilization * 100) / 100,
+      averageChargingWaitMinutes,
       estimatedWaitMinutes: unmetDemandCount * 6,
-      overloadRisk: peakUtilization >= 0.85 || params.scenarioType === ScenarioType.PORT_FAILURE,
+      overloadRisk,
+      overloadedHubCount: overloadRisk ? 1 : 0,
     };
   }
 
