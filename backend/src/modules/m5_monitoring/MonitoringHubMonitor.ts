@@ -24,11 +24,19 @@ export interface HubOverview {
   name: string;
   capacity: number;
   currentCount: number;
+  isAvailable: boolean;
+  totalVehicleCount: number;
+  totalSlotCount: number;
+  totalPortCount: number;
   availableVehicleCount: number;
   freeSlotCount: number;
   freePortCount: number;
   usageRate: number;
   alertLevel: AlertLevel;
+  location: {
+    latitude: number;
+    longitude: number;
+  };
 }
 
 export class MonitoringHubMonitor {
@@ -95,11 +103,19 @@ export class MonitoringHubMonitor {
         name: h.name,
         capacity: h.capacity,
         currentCount: h.currentCount,
+        isAvailable: h.isAvailable,
+        totalVehicleCount: vehicles.length,
+        totalSlotCount: slots.length,
+        totalPortCount: ports.length,
         availableVehicleCount: h.getAvailableVehicleCount(),
         freeSlotCount: h.getFreeSlotCount(),
         freePortCount: h.getFreePortCount(),
         usageRate,
         alertLevel: this.evaluateAlertLevel(usageRate),
+        location: {
+          latitude: h.location.latitude,
+          longitude: h.location.longitude,
+        },
       };
     });
 
