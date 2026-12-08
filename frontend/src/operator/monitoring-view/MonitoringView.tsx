@@ -173,12 +173,20 @@ export const MonitoringView: React.FC = () => {
     if (!event || event.timestamp === lastEventTimestamp.current) return;
     lastEventTimestamp.current = event.timestamp;
 
+    if (event.type === 'RESOURCE_UPDATED' || event.type === 'TELEMETRY_UPDATED') {
+      void handleRefreshOverview(sortByLevelRef.current);
+      if (route.page === 'detail') {
+        void handleLoadHubDetails(route.hubId, activeTab);
+      }
+      return;
+    }
+
     if (event.type !== 'OPERATOR_OVERLOAD_POPUP' && event.type !== 'OPERATOR_ALERT') return;
     void handleFetchAlerts();
     if (event.type === 'OPERATOR_OVERLOAD_POPUP' && isMonitoringAlert(event.payload)) {
       setPopupAlert(event.payload);
     }
-  }, [events, handleFetchAlerts]);
+  }, [activeTab, events, handleFetchAlerts, handleLoadHubDetails, handleRefreshOverview, route]);
 
   const hubNames = Object.fromEntries(overview.map((hub) => [hub.hubId, hub.name]));
   const selectedHubId = route.page === 'detail' ? route.hubId : '';

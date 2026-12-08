@@ -47,23 +47,51 @@ export class MonitoringHubMonitor {
 
   receiveSensorData(snapshot: SensorSnapshot): void {
     const ts = new Date(snapshot.timestamp);
+    const protectedVehicleStatuses = new Set<string>([
+      VehicleStatus.RESERVED,
+      VehicleStatus.IN_USE,
+      VehicleStatus.MAINTENANCE,
+      VehicleStatus.TRANSFERRING,
+    ]);
+    const protectedSlotStatuses = new Set<string>([
+      SlotStatus.RESERVED,
+      SlotStatus.OCCUPIED,
+      SlotStatus.MAINTENANCE,
+    ]);
+    const protectedPortStatuses = new Set<string>([
+      PortStatus.RESERVED,
+      PortStatus.OCCUPIED,
+      PortStatus.ACTIVE,
+      PortStatus.MAINTENANCE,
+    ]);
+
     this.store.withTransaction(() => {
       for (const dev of snapshot.devices) {
         if (dev.deviceType === DeviceType.VEHICLE) {
           const vehicle = this.store.findById<SharedVehicle>('vehicles', dev.deviceId);
           if (vehicle?.currentHub?.hubId === dev.hubId) {
-            vehicle.updateState(dev.status, dev.batteryLevel ?? vehicle.batteryLevel, ts);
+            const nextStatus =
+              protectedVehicleStatuses.has(vehicle.status) && dev.status === VehicleStatus.AVAILABLE
+                ? vehicle.status
+                : dev.status;
+            vehicle.updateState(nextStatus, dev.batteryLevel ?? vehicle.batteryLevel, ts);
             this.store.save('vehicles', vehicle.vehicleId, vehicle);
           }
         } else if (dev.deviceType === DeviceType.PARKING_SLOT) {
           const slot = this.store.findById<ParkingSlot>('parkingSlots', dev.deviceId);
           if (slot?.hubId === dev.hubId) {
+            if (protectedSlotStatuses.has(slot.status) && dev.status === SlotStatus.AVAILABLE) {
+              continue;
+            }
             slot.updateState(dev.status, ts);
             this.store.save('parkingSlots', slot.slotId, slot);
           }
         } else if (dev.deviceType === DeviceType.CHARGING_PORT) {
           const port = this.store.findById<ChargingPort>('chargingPorts', dev.deviceId);
           if (port?.hubId === dev.hubId) {
+            if (protectedPortStatuses.has(port.status) && dev.status === PortStatus.AVAILABLE) {
+              continue;
+            }
             port.updateState(dev.status, ts);
             this.store.save('chargingPorts', port.portId, port);
           }

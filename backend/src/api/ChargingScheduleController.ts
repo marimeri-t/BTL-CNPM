@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { Role } from '../shared_core/enums';
 import { AuthenticatedRequest, requireAuth } from '../modules/m1_account/rbacMiddleware';
 import { HubChargingService } from '../modules/m4_charging_register/HubChargingService';
+import { WebSocketBroadcaster } from '../infrastructure/integration/WebSocketBroadcaster';
 
 export class ChargingScheduleController {
   public readonly router = Router();
@@ -49,6 +50,7 @@ export class ChargingScheduleController {
         new Date(startTime ?? Date.now() + 60_000),
         durationMinutes,
       );
+      WebSocketBroadcaster.broadcast('RESOURCE_UPDATED', { type: 'CHARGING_REGISTERED', portId, hubId });
       res.status(201).json({
         success: true,
         data: {

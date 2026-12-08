@@ -542,13 +542,13 @@ const PortalShell: React.FC = () => {
 
             {area === 'dispatch' && (
               <div className="operator-content">
-                <DispatchIncidentView />
+                <DispatchIncidentView mode="dispatch" />
               </div>
             )}
 
             {area === 'incidents' && (
               <div className="operator-content">
-                <DispatchIncidentView />
+                <DispatchIncidentView mode="incidents" />
               </div>
             )}
 
@@ -578,14 +578,14 @@ const PortalShell: React.FC = () => {
             {area === 'reservation' && (
               <div className="student-content">
                 <h1>Đặt xe điện</h1>
-                <ReservationView />
+                <ReservationView mode="vehicle" />
               </div>
             )}
 
             {area === 'parking' && (
               <div className="student-content">
                 <h1>Đặt chỗ đỗ</h1>
-                <ReservationView />
+                <ReservationView mode="parking" />
               </div>
             )}
 
