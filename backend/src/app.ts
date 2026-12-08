@@ -7,6 +7,7 @@ import { SearchController } from './api/SearchController';
 import { ReservationControllers } from './api/ReservationControllers';
 import { ChargingScheduleController } from './api/ChargingScheduleController';
 import { MonitoringController } from './api/MonitoringController';
+import { MonitoringHubMonitor } from './modules/m5_monitoring/MonitoringHubMonitor';
 import { DispatchController, IncidentController } from './api/DispatchAndIncidentControllers';
 import { SmartChargingController } from './api/SmartChargingController';
 import { SimulationController } from './api/SimulationController';
@@ -14,6 +15,8 @@ import { SimulationController } from './api/SimulationController';
 export function createApp() {
   const store = DataStore.getInstance();
   SeedData.seed(store);
+  const hubMonitor = new MonitoringHubMonitor(store);
+  hubMonitor.runAlertCheck();
 
   const app = express();
   app.use(cors());
@@ -32,6 +35,7 @@ export function createApp() {
   // Internal Dev/Demo Reset Endpoint to restore initial RAM seed state
   app.post('/api/dev/reset-data', (_req, res) => {
     SeedData.resetAndSeed(store);
+    hubMonitor.runAlertCheck();
     res.json({
       success: true,
       message: 'In-memory DataStore reset and re-seeded for VNU-HCM demo',
@@ -49,7 +53,7 @@ export function createApp() {
   app.use('/api/search', new SearchController().router);
   app.use('/api/reservations', new ReservationControllers().router);
   app.use('/api/charging', new ChargingScheduleController().router);
-  app.use('/api', new MonitoringController().router);
+  app.use('/api', new MonitoringController(hubMonitor).router);
   app.use('/api/dispatch', new DispatchController().router);
   app.use('/api/incidents', new IncidentController().router);
   app.use('/api/smart-charging', new SmartChargingController().router);

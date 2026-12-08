@@ -1,6 +1,6 @@
 import { DataStore } from '../../infrastructure/persistence/DataStore';
 import { ChargingPort, Hub, ParkingSlot, SharedVehicle } from '../../shared_core/entities';
-import { AlertLevel, DeviceType, VehicleStatus } from '../../shared_core/enums';
+import { AlertLevel, DeviceType, PortStatus, SlotStatus, VehicleStatus } from '../../shared_core/enums';
 import { Alert, AlertService } from './AlertService';
 
 export const WARNING_THRESHOLD = 0.70;
@@ -24,8 +24,19 @@ export interface HubOverview {
   name: string;
   capacity: number;
   currentCount: number;
+  isAvailable: boolean;
+  totalVehicleCount: number;
+  totalSlotCount: number;
+  totalPortCount: number;
+  availableVehicleCount: number;
+  freeSlotCount: number;
+  freePortCount: number;
   usageRate: number;
   alertLevel: AlertLevel;
+  location: {
+    latitude: number;
+    longitude: number;
+  };
 }
 
 export class MonitoringHubMonitor {
@@ -40,19 +51,19 @@ export class MonitoringHubMonitor {
       for (const dev of snapshot.devices) {
         if (dev.deviceType === DeviceType.VEHICLE) {
           const vehicle = this.store.findById<SharedVehicle>('vehicles', dev.deviceId);
-          if (vehicle) {
+          if (vehicle?.currentHub?.hubId === dev.hubId) {
             vehicle.updateState(dev.status, dev.batteryLevel ?? vehicle.batteryLevel, ts);
             this.store.save('vehicles', vehicle.vehicleId, vehicle);
           }
         } else if (dev.deviceType === DeviceType.PARKING_SLOT) {
           const slot = this.store.findById<ParkingSlot>('parkingSlots', dev.deviceId);
-          if (slot) {
+          if (slot?.hubId === dev.hubId) {
             slot.updateState(dev.status, ts);
             this.store.save('parkingSlots', slot.slotId, slot);
           }
         } else if (dev.deviceType === DeviceType.CHARGING_PORT) {
           const port = this.store.findById<ChargingPort>('chargingPorts', dev.deviceId);
-          if (port) {
+          if (port?.hubId === dev.hubId) {
             port.updateState(dev.status, ts);
             this.store.save('chargingPorts', port.portId, port);
           }
@@ -64,7 +75,7 @@ export class MonitoringHubMonitor {
 
   evaluateAlertLevel(rate: number): AlertLevel {
     if (rate >= OVERLOAD_THRESHOLD) return AlertLevel.OVERLOAD;
-    if (rate > WARNING_THRESHOLD) return AlertLevel.ATTENTION;
+    if (rate >= WARNING_THRESHOLD) return AlertLevel.ATTENTION;
     return AlertLevel.NORMAL;
   }
 
@@ -73,20 +84,38 @@ export class MonitoringHubMonitor {
 
     const overviews: HubOverview[] = hubs.map((h) => {
       const vehicles = this.getVehicles(h.hubId);
-      const occupiedCount = vehicles.filter((v) => v.status !== VehicleStatus.AVAILABLE).length;
-      const usageRate =
-        vehicles.length > 0
-          ? occupiedCount / vehicles.length
-          : h.capacity > 0
-            ? h.currentCount / h.capacity
-            : 0;
+      const slots = this.getParkingSlots(h.hubId);
+      const ports = this.getChargingPorts(h.hubId);
+      const availableVehicleCount = vehicles.filter((v) => v.status === VehicleStatus.AVAILABLE).length;
+      const freeSlotCount = slots.filter((slot) => slot.status === SlotStatus.AVAILABLE).length;
+      const freePortCount = ports.filter((port) => port.status === PortStatus.AVAILABLE).length;
+
+      h.setCounts({
+        availableVehicles: availableVehicleCount,
+        freeSlots: freeSlotCount,
+        freePorts: freePortCount,
+        totalVehicles: vehicles.length,
+      });
+
+      const usageRate = h.getVehicleUsageRate();
       return {
         hubId: h.hubId,
         name: h.name,
         capacity: h.capacity,
         currentCount: h.currentCount,
-        usageRate: Math.round(usageRate * 100) / 100,
+        isAvailable: h.isAvailable,
+        totalVehicleCount: vehicles.length,
+        totalSlotCount: slots.length,
+        totalPortCount: ports.length,
+        availableVehicleCount: h.getAvailableVehicleCount(),
+        freeSlotCount: h.getFreeSlotCount(),
+        freePortCount: h.getFreePortCount(),
+        usageRate,
         alertLevel: this.evaluateAlertLevel(usageRate),
+        location: {
+          latitude: h.location.latitude,
+          longitude: h.location.longitude,
+        },
       };
     });
 
@@ -111,8 +140,6 @@ export class MonitoringHubMonitor {
 
   runAlertCheck(): Alert[] {
     const overviews = this.getNetworkOverview(false);
-    const activeAlerts: Alert[] = [];
-
     for (const ov of overviews) {
       const hub = this.store.findById<Hub>('hubs', ov.hubId);
       if (!hub) continue;
@@ -123,10 +150,9 @@ export class MonitoringHubMonitor {
           this.alertService.resolveAlert(openAlert);
         }
       } else {
-        const alert = this.alertService.createOrUpdateAlert(hub, ov.usageRate, ov.alertLevel);
-        activeAlerts.push(alert);
+        this.alertService.createOrUpdateAlert(hub, ov.usageRate, ov.alertLevel);
       }
     }
-    return activeAlerts;
+    return this.alertService.getOpenAlertsSorted();
   }
 }
