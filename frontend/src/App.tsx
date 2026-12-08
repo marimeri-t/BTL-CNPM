@@ -1,37 +1,90 @@
 
 import React, { useEffect, useState } from 'react';
-import { Bell, Bolt, UserRound } from 'lucide-react';
-
+import { apiRequest } from './shared/apiClient';
 import { AuthProvider, useAuth } from './shared/AuthContext';
+import { ApiEnvelope } from './shared/types';
+
 import { AuthView } from './student/auth-view/AuthView';
 import { SearchView } from './student/search-view/SearchView';
 import { ReservationView } from './student/reservation-view/ReservationView';
 import { ChargingRegisterView } from './student/charging-register-view/ChargingRegisterView';
 import { NotificationView } from './student/notification-view/NotificationView';
 
-// Kiểm tra lại đường dẫn các component này theo cấu trúc project thực tế.
 import { MonitoringView } from './operator/monitoring-view/MonitoringView';
-import { DispatchIncidentView } from './operator/dispatch-view/DispatchIncidentView';
-import { SmartChargingView } from './operator/charging-view/SmartChargingView';
+import { DispatchIncidentView } from './operator/dispatch-incident-view/DispatchIncidentView';
+import { SmartChargingView } from './operator/smart-charging-view/SmartChargingView';
 import { SimulationView } from './operator/simulation-view/SimulationView';
+import { UserManagementView } from './operator/user-management-view/UserManagementView';
 
-type StudentTab =
-  | 'SEARCH'
-  | 'VEHICLE_BOOKING'
-  | 'PARKING_BOOKING'
-  | 'CHARGING_BOOKING';
+import {
+  BellIcon,
+  BoltIcon,
+  LogoutIcon,
+  PersonIcon,
+} from './shared/UiIcons';
 
-const MainShell: React.FC = () => {
-  const { role, token, clearAuth } = useAuth();
+type Area =
+  | 'search'
+  | 'reservation'
+  | 'parking'
+  | 'charging'
+  | 'overview'
+  | 'dispatch'
+  | 'incidents'
+  | 'smart-charging'
+  | 'simulation'
+  | 'users';
 
-  const [portal, setPortal] = useState<'STUDENT' | 'OPERATOR'>('STUDENT');
-  const [activeTab, setActiveTab] = useState<StudentTab>('SEARCH');
+type AuthMode = 'login' | 'register';
+
+const studentTabs: Array<{ id: Area; title: string }> = [
+  { id: 'search', title: 'Tra cứu Hub' },
+  { id: 'reservation', title: 'Đặt xe' },
+  { id: 'parking', title: 'Đặt chỗ đỗ' },
+  { id: 'charging', title: 'Đặt lịch sạc' },
+];
+
+const operatorTabs: Array<{ id: Area; title: string }> = [
+  { id: 'overview', title: 'Tổng quan' },
+  { id: 'users', title: 'Quản lý tài khoản' },
+  { id: 'dispatch', title: 'Điều phối' },
+  { id: 'incidents', title: 'Quản lý sự cố' },
+  { id: 'smart-charging', title: 'Lịch sạc thông minh' },
+  { id: 'simulation', title: 'Mô phỏng' },
+];
+
+const PortalShell: React.FC = () => {
+  const {
+    role,
+    userId,
+    token,
+    fullName,
+    email,
+    clearAuth,
+  } = useAuth();
+
+  const [area, setArea] = useState<Area>(() =>
+    window.location.hash.startsWith('#monitoring/')
+      ? 'overview'
+      : 'search'
+  );
+
+  const [authMode, setAuthMode] = useState<AuthMode>('login');
+  const [authVersion, setAuthVersion] = useState(0);
+  const [authNotice, setAuthNotice] = useState('');
+
+  const [showLogout, setShowLogout] = useState(false);
+  const [logoutBusy, setLogoutBusy] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
 
   const [isMonitoringPage, setIsMonitoringPage] = useState(
     () => window.location.hash.startsWith('#monitoring/')
   );
 
-  // Theo dõi điều hướng Monitoring bằng URL hash.
+  const isOperator = role === 'OPERATOR';
+  const tabs = isOperator ? operatorTabs : studentTabs;
+
+  // Theo dõi URL hash để điều hướng Monitoring.
   useEffect(() => {
     const handleHashChange = () => {
       const monitoringPage =
@@ -40,7 +93,7 @@ const MainShell: React.FC = () => {
       setIsMonitoringPage(monitoringPage);
 
       if (monitoringPage) {
-        setPortal('OPERATOR');
+        setArea('overview');
       }
     };
 
@@ -51,23 +104,28 @@ const MainShell: React.FC = () => {
     };
   }, []);
 
-  // Tự động chuyển Operator sang Operator Dashboard.
+  // Xác định màn hình mặc định theo role.
+  // Không ghi đè nếu người dùng đang mở Monitoring bằng URL hash.
   useEffect(() => {
-    if (role !== 'OPERATOR') return;
-
-    setPortal('OPERATOR');
-    setIsMonitoringPage(false);
-
-    if (window.location.hash.startsWith('#monitoring/')) {
-      window.location.hash = '';
+    if (role === 'OPERATOR') {
+      if (window.location.hash.startsWith('#monitoring/')) {
+        setArea('overview');
+        setIsMonitoringPage(true);
+      } else {
+        setArea('simulation');
+        setIsMonitoringPage(false);
+      }
+    } else if (role === 'STUDENT') {
+      setArea('search');
+      setIsMonitoringPage(false);
     }
   }, [role]);
 
-  // Nhận sự kiện điều hướng từ các màn hình Student.
+  // Nhận các sự kiện điều hướng từ Student UI.
   useEffect(() => {
-    const onSelectVehicle = () => setActiveTab('VEHICLE_BOOKING');
-    const onSelectSlot = () => setActiveTab('PARKING_BOOKING');
-    const onSelectPort = () => setActiveTab('CHARGING_BOOKING');
+    const onSelectVehicle = () => setArea('reservation');
+    const onSelectSlot = () => setArea('parking');
+    const onSelectPort = () => setArea('charging');
 
     window.addEventListener('mobility:select-vehicle', onSelectVehicle);
     window.addEventListener('mobility:select-slot', onSelectSlot);
@@ -80,85 +138,100 @@ const MainShell: React.FC = () => {
     };
   }, []);
 
+  // Hiển thị màn hình đăng nhập / đăng ký.
+  const showAuth = (mode: AuthMode) => {
+    setAuthMode(mode);
+    setAuthNotice('');
+    setAuthVersion((version) => version + 1);
+    setAccountOpen(false);
+  };
+
+  // Quay về Operator Dashboard.
   const openOperatorDashboard = () => {
     window.location.hash = '';
     setIsMonitoringPage(false);
-    setPortal('OPERATOR');
+    setArea('simulation');
+    setAccountOpen(false);
   };
 
+  // Điều hướng đến Monitoring Overview.
   const openMonitoringOverview = () => {
+    setArea('overview');
     window.location.hash = '#monitoring/overview';
   };
 
+  // Điều hướng đến Monitoring Alerts.
   const openMonitoringAlerts = () => {
+    setArea('overview');
     window.location.hash = '#monitoring/alerts';
   };
 
-  const logout = () => {
-    clearAuth();
-    window.location.hash = '';
-    setIsMonitoringPage(false);
-    setPortal('STUDENT');
-    setActiveTab('SEARCH');
+  // Đăng xuất.
+  const logout = async () => {
+    setLogoutBusy(true);
+
+    try {
+      const response = await apiRequest<ApiEnvelope>(
+        '/auth/logout',
+        { method: 'POST' },
+        token
+      );
+
+      setAuthNotice(response.message || '');
+    } catch {
+      // Vẫn xóa session cục bộ nếu mất kết nối.
+      setAuthNotice('');
+    } finally {
+      clearAuth();
+      window.location.hash = '';
+
+      setIsMonitoringPage(false);
+      setArea('search');
+
+      setShowLogout(false);
+      setAccountOpen(false);
+      setLogoutBusy(false);
+    }
   };
 
-  // Màn hình đăng nhập / đăng ký.
-  if (!token) {
-    return (
-      <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col justify-between">
-        <header className="bg-white border-b border-slate-200/90">
-          <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-lg bg-[#0052CC] text-white flex items-center justify-center font-bold">
-                ⚡
-              </div>
+  const displayName =
+    fullName ||
+    (role === 'OPERATOR'
+      ? 'Người vận hành'
+      : 'Sinh viên VNU-HCM');
 
-              <div className="flex items-center gap-2 text-sm font-extrabold">
-                <span className="text-slate-900">Smart E-Mobility Hub</span>
-                <span className="text-slate-300">|</span>
-                <span className="text-[#0052CC]">ĐHQG-HCM</span>
-              </div>
-            </div>
+  const roleLabel =
+    role === 'OPERATOR'
+      ? 'Điều phối viên'
+      : 'Sinh viên';
 
-            <span className="text-xs font-semibold text-[#0052CC]">
-              Cổng xác thực tài khoản
-            </span>
-          </div>
-        </header>
-
-        <main className="flex-1 flex items-center justify-center p-6">
-          <div className="w-full max-w-md bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm">
-            <AuthView />
-          </div>
-        </main>
-
-        <footer className="bg-white border-t border-slate-200/70 px-6 py-3 text-center text-[11px] text-slate-400">
-          © 2026 Smart E-Mobility Hub — Đại học Quốc gia TP.HCM.
-        </footer>
-      </div>
-    );
-  }
+  // Xác nhận đăng xuất.
+  const openLogoutConfirmation = () => {
+    setAccountOpen(false);
+    setShowLogout(true);
+  };
 
   return (
-    <div
-      className={
-        isMonitoringPage
-          ? 'monitoring-shell min-h-screen bg-[#f8f7ff] text-slate-900'
-          : 'min-h-screen bg-slate-100 text-slate-900 p-6'
-      }
-    >
-      {/* Monitoring Header */}
+    <div className="mobility-app">
+
+      {/* ================= HEADER ================= */}
+
       {isMonitoringPage ? (
+
+        // Header riêng cho Monitoring.
         <header className="operator-monitoring-header">
           <div className="operator-monitoring-header-inner">
+
             <div className="operator-monitoring-brand">
               <span className="operator-monitoring-logo">
-                <Bolt size={20} fill="currentColor" />
+                <BoltIcon />
               </span>
 
               <strong>Smart E-Mobility Hub</strong>
 
-              <span className="operator-monitoring-brand-divider">|</span>
+              <span className="operator-monitoring-brand-divider">
+                |
+              </span>
 
               <strong className="operator-monitoring-brand-school">
                 ĐHQG-HCM
@@ -177,30 +250,58 @@ const MainShell: React.FC = () => {
                 Tổng quan
               </button>
 
-              <button onClick={openOperatorDashboard}>Điều phối</button>
-              <button onClick={openOperatorDashboard}>Quản lí sự cố</button>
-              <button onClick={openOperatorDashboard}>Lịch sạc thông minh</button>
-              <button onClick={openOperatorDashboard}>Mô phỏng</button>
+              <button onClick={() => {
+                window.location.hash = '';
+                setIsMonitoringPage(false);
+                setArea('dispatch');
+              }}>
+                Điều phối
+              </button>
+
+              <button onClick={() => {
+                window.location.hash = '';
+                setIsMonitoringPage(false);
+                setArea('incidents');
+              }}>
+                Quản lí sự cố
+              </button>
+
+              <button onClick={() => {
+                window.location.hash = '';
+                setIsMonitoringPage(false);
+                setArea('smart-charging');
+              }}>
+                Lịch sạc thông minh
+              </button>
+
+              <button onClick={() => {
+                window.location.hash = '';
+                setIsMonitoringPage(false);
+                setArea('simulation');
+              }}>
+                Mô phỏng
+              </button>
             </nav>
 
             <div className="operator-monitoring-user">
+
               <button
                 className="operator-monitoring-notifications"
                 aria-label="Mở danh sách cảnh báo"
                 onClick={openMonitoringAlerts}
               >
-                <Bell size={18} />
+                <BellIcon />
                 <i aria-hidden="true" />
               </button>
 
               <button
                 className="operator-monitoring-account"
-                aria-label="Nguyễn Văn A, Điều phối viên"
-                title="Nguyễn Văn A · Điều phối viên"
+                aria-label={`${displayName}, ${roleLabel}`}
+                onClick={() => setAccountOpen((open) => !open)}
               >
                 <span>
-                  <strong>Nguyễn Văn A</strong>
-                  <small>Điều phối viên</small>
+                  <strong>{displayName}</strong>
+                  <small>{roleLabel}</small>
                 </span>
               </button>
 
@@ -208,167 +309,320 @@ const MainShell: React.FC = () => {
                 className="operator-monitoring-avatar"
                 aria-label="Đăng xuất"
                 title="Đăng xuất"
-                onClick={logout}
+                onClick={openLogoutConfirmation}
               >
-                <UserRound size={18} />
+                <PersonIcon />
               </button>
+
             </div>
           </div>
         </header>
+
       ) : (
-        /* Normal Header */
-        <header className="max-w-5xl mx-auto flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold">
-              Smart E-Mobility Hub — VNU-HCM
-            </h1>
 
-            <p className="text-sm text-slate-600">
-              Role: {role ?? 'Guest'}
-            </p>
-          </div>
+        // Header chính của Student / Operator.
+        <header className="mobility-header">
 
-          <div className="flex gap-2">
-            <button
-              onClick={() => {
-                window.location.hash = '';
-                setIsMonitoringPage(false);
-                setPortal('STUDENT');
-              }}
-              className={`px-3 py-1.5 rounded ${
-                portal === 'STUDENT'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white border'
-              }`}
-            >
-              Student UI
-            </button>
+          <a
+            href="#"
+            className="mobility-brand"
+            aria-label="Smart E-Mobility Hub trang chủ"
+            onClick={(event) => {
+              event.preventDefault();
 
-            <button
-              onClick={openOperatorDashboard}
-              className={`px-3 py-1.5 rounded ${
-                portal === 'OPERATOR'
-                  ? 'bg-slate-800 text-white'
-                  : 'bg-white border'
-              }`}
-            >
-              Operator Dashboard
-            </button>
+              if (role) {
+                if (window.location.hash) {
+                  window.location.hash = '';
+                  setIsMonitoringPage(false);
+                }
 
-            {role && (
-              <button
-                onClick={logout}
-                className="px-3 py-1.5 rounded bg-red-100 text-red-700"
+                setArea(isOperator ? 'simulation' : 'search');
+              } else {
+                showAuth('login');
+              }
+            }}
+          >
+            <span className="brand-bolt">
+              <BoltIcon />
+            </span>
+
+            <span className="brand-name">
+              Smart E-Mobility Hub
+            </span>
+
+            <i />
+
+            <span className="campus-name">
+              ĐHQG-HCM
+            </span>
+          </a>
+
+          {role ? (
+            <>
+              <nav
+                className={`mobility-nav ${isOperator ? 'operator-nav' : ''}`}
+                aria-label="Điều hướng chính"
               >
-                Logout
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    className={area === tab.id ? 'active' : ''}
+                    onClick={() => setArea(tab.id)}
+                  >
+                    {tab.title}
+                  </button>
+                ))}
+              </nav>
+
+              {isOperator && (
+                <button
+                  className="notification-button"
+                  aria-label="Mở danh sách cảnh báo"
+                  onClick={openMonitoringAlerts}
+                >
+                  <BellIcon />
+                  <i />
+                </button>
+              )}
+
+              <div className="signed-in-identity">
+                <strong>{displayName}</strong>
+                <small>{roleLabel}</small>
+              </div>
+
+              <div className="user-menu-anchor">
+
+                <button
+                  className="header-user"
+                  aria-label="Mở menu tài khoản"
+                  aria-expanded={accountOpen}
+                  onClick={() => setAccountOpen((open) => !open)}
+                >
+                  <PersonIcon />
+                </button>
+
+                {accountOpen && (
+                  <div className="header-account-menu">
+                    <strong>{displayName}</strong>
+
+                    <small>
+                      {email || userId || 'Tài khoản Smart E-Mobility Hub'}
+                    </small>
+
+                    <button onClick={openLogoutConfirmation}>
+                      Đăng xuất
+                    </button>
+                  </div>
+                )}
+
+              </div>
+            </>
+          ) : (
+            <div className="guest-header-actions">
+
+              <button onClick={() => showAuth('login')}>
+                Đăng nhập
               </button>
-            )}
-          </div>
+
+              <button
+                className="guest-register"
+                onClick={() => showAuth('register')}
+              >
+                Đăng ký
+              </button>
+
+              <span className="header-user guest-user">
+                <PersonIcon />
+              </span>
+
+            </div>
+          )}
+
         </header>
       )}
 
-      {/* Main Content */}
+      {/* ================= MAIN CONTENT ================= */}
+
       <main
-        className={
-          isMonitoringPage
-            ? 'monitoring-app-main'
-            : 'max-w-5xl mx-auto space-y-4'
-        }
+        className={`page-content ${
+          role ? 'signed-in-content' : 'guest-content'
+        } ${
+          isMonitoringPage ? 'monitoring-app-main' : ''
+        }`}
       >
-        {isMonitoringPage ? (
-          <MonitoringView />
-        ) : portal === 'STUDENT' ? (
-          <>
-            {activeTab === 'SEARCH' && (
-              <>
-                <SearchView />
-                <ReservationView />
-              </>
-            )}
 
-            {activeTab === 'VEHICLE_BOOKING' && (
-              <ReservationView />
-            )}
+        {/* Guest / Authentication */}
+        {!role ? (
 
-            {activeTab === 'PARKING_BOOKING' && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold">
-                    Đặt chỗ đỗ cá nhân (UC09 — Thành viên phụ trách)
-                  </h2>
+          <AuthView
+            key={`${authMode}-${authVersion}`}
+            initialMode={authMode}
+            initialNotice={authNotice}
+          />
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('SEARCH')}
-                    className="text-xs text-[#0052CC] font-semibold"
-                  >
-                    ← Quay lại Tra cứu Hub
-                  </button>
-                </div>
+        ) : showLogout ? (
 
-                <ReservationView />
-              </div>
-            )}
+          // Logout confirmation.
+          <section
+            className="logout-card"
+            aria-labelledby="logout-title"
+          >
+            <div className="logout-icon">
+              <LogoutIcon />
+            </div>
 
-            {activeTab === 'CHARGING_BOOKING' && (
-              <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-xs space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold">
-                    Đăng ký lịch sạc pin (UC10 — Thành viên phụ trách)
-                  </h2>
+            <h1 id="logout-title">
+              Đăng xuất khỏi hệ thống
+            </h1>
 
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('SEARCH')}
-                    className="text-xs text-[#0052CC] font-semibold"
-                  >
-                    ← Quay lại Tra cứu Hub
-                  </button>
-                </div>
+            <p>
+              Bạn có chắc chắn muốn kết thúc phiên đăng nhập
+              trên hệ thống Smart E-Mobility Hub không?
+            </p>
 
-                <ChargingRegisterView />
-                <NotificationView />
-              </div>
-            )}
-          </>
-        ) : (
-          /* Operator Dashboard */
-          <>
-            <section className="rounded-lg border bg-white p-5 flex items-center justify-between gap-4">
-              <div>
-                <p className="text-sm text-slate-500">
-                  Module 5 · Hub Monitoring
-                </p>
+            <div className="logout-profile">
+              <span className="logout-avatar">
+                <PersonIcon />
+              </span>
 
-                <h2 className="text-lg font-semibold">
-                  Giám sát mạng lưới Hub
-                </h2>
+              <span>
+                <strong>{displayName}</strong>
+                <small>{email || userId}</small>
+              </span>
 
-                <p className="text-sm text-slate-600">
-                  Xem tổng quan, trạng thái Hub và danh sách cảnh báo.
-                </p>
-              </div>
+              <b>{roleLabel}</b>
+            </div>
+
+            <div className="logout-actions">
 
               <button
-                onClick={openMonitoringOverview}
-                className="px-3 py-2 rounded bg-slate-800 text-white whitespace-nowrap"
+                disabled={logoutBusy}
+                onClick={() => setShowLogout(false)}
               >
-                Mở Monitoring
+                Hủy bỏ
               </button>
-            </section>
 
-            <DispatchIncidentView />
-            <SmartChargingView />
-            <SimulationView />
+              <button
+                className="confirm-logout"
+                disabled={logoutBusy}
+                onClick={() => void logout()}
+              >
+                {logoutBusy ? (
+                  'Đang đăng xuất…'
+                ) : (
+                  <>
+                    <LogoutIcon />
+                    Đăng xuất
+                  </>
+                )}
+              </button>
+
+            </div>
+          </section>
+
+        ) : isMonitoringPage ? (
+
+          // Monitoring Overview / Alerts.
+          <MonitoringView />
+
+        ) : isOperator ? (
+
+          // ================= OPERATOR =================
+
+          <>
+            {area === 'overview' && (
+              <div className="operator-content">
+                <MonitoringView />
+              </div>
+            )}
+
+            {area === 'users' && (
+              <UserManagementView />
+            )}
+
+            {area === 'dispatch' && (
+              <div className="operator-content">
+                <DispatchIncidentView />
+              </div>
+            )}
+
+            {area === 'incidents' && (
+              <div className="operator-content">
+                <DispatchIncidentView />
+              </div>
+            )}
+
+            {area === 'smart-charging' && (
+              <div className="operator-content">
+                <SmartChargingView />
+              </div>
+            )}
+
+            {area === 'simulation' && (
+              <SimulationView />
+            )}
           </>
+
+        ) : (
+
+          // ================= STUDENT =================
+
+          <>
+            {area === 'search' && (
+              <div className="student-content">
+                <h1>Tra cứu Hub</h1>
+                <SearchView />
+              </div>
+            )}
+
+            {area === 'reservation' && (
+              <div className="student-content">
+                <h1>Đặt xe điện</h1>
+                <ReservationView />
+              </div>
+            )}
+
+            {area === 'parking' && (
+              <div className="student-content">
+                <h1>Đặt chỗ đỗ</h1>
+                <ReservationView />
+              </div>
+            )}
+
+            {area === 'charging' && (
+              <div className="student-content">
+                <h1>Đặt lịch sạc</h1>
+                <ChargingRegisterView />
+              </div>
+            )}
+
+            <div className="student-notifications">
+              <NotificationView />
+            </div>
+          </>
+
         )}
+
       </main>
 
-      {isMonitoringPage && (
+      {/* ================= FOOTER ================= */}
+
+      {isMonitoringPage ? (
         <footer className="operator-monitoring-footer">
           © 2026 Smart E-Mobility Hub — Đại học Quốc gia TP.HCM.
         </footer>
+      ) : (
+        <footer className="mobility-footer">
+          <span>
+            © 2026 Smart E-Mobility Hub - Đại học Quốc gia TP.HCM.
+          </span>
+
+          <span>
+            Di chuyển xanh, kết nối thông minh.
+          </span>
+        </footer>
       )}
+
     </div>
   );
 };
@@ -376,7 +630,7 @@ const MainShell: React.FC = () => {
 export default function App() {
   return (
     <AuthProvider>
-      <MainShell />
+      <PortalShell />
     </AuthProvider>
   );
 }

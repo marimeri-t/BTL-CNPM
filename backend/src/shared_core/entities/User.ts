@@ -33,6 +33,10 @@ export abstract class User {
   getStatus(): UserStatus {
     return this.status;
   }
+
+  setStatus(status: UserStatus): void {
+    this.status = status;
+  }
 }
 
 export class Student extends User {
