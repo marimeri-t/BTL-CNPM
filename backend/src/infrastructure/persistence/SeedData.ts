@@ -64,6 +64,8 @@ export class SeedData {
     for (const v of vehicles) {
       store.vehicles.set(v.vehicleId, v);
     }
+
+    store.persistAll();
   }
 
   static resetAndSeed(store: DataStore = DataStore.getInstance()): void {

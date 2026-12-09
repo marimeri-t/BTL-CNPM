@@ -26,19 +26,19 @@ export function createApp() {
     res.json({
       status: 'ok',
       service: 'smart-e-mobility-hub-backend',
-      storage: 'in-memory-ram',
+      storage: 'sqlite',
       hubs: store.hubs.size,
       vehicles: store.vehicles.size,
     });
   });
 
-  // Internal Dev/Demo Reset Endpoint to restore initial RAM seed state
+  // Internal Dev/Demo Reset Endpoint to restore initial seeded state
   app.post('/api/dev/reset-data', (_req, res) => {
     SeedData.resetAndSeed(store);
     hubMonitor.runAlertCheck();
     res.json({
       success: true,
-      message: 'In-memory DataStore reset and re-seeded for VNU-HCM demo',
+      message: 'SQLite DataStore reset and re-seeded for VNU-HCM demo',
       counts: {
         users: store.users.size,
         hubs: store.hubs.size,

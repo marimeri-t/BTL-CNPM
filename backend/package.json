@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "Backend API Gateway, Business Modules (m1-m8, non_interactive), and SQLite Persistence for Smart E-Mobility Hub",
   "main": "dist/index.js",
+  "engines": {
+    "node": ">=22.16.0"
+  },
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",

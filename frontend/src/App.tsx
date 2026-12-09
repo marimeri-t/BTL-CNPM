@@ -76,6 +76,8 @@ const PortalShell: React.FC = () => {
   const [showLogout, setShowLogout] = useState(false);
   const [logoutBusy, setLogoutBusy] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [selectedVehicleTarget, setSelectedVehicleTarget] = useState<{ hubId?: string; vehicleId?: string } | null>(null);
+  const [selectedSlotTarget, setSelectedSlotTarget] = useState<{ hubId?: string; slotId?: string } | null>(null);
 
   const [isMonitoringPage, setIsMonitoringPage] = useState(
     () => window.location.hash.startsWith('#monitoring/')
@@ -123,8 +125,16 @@ const PortalShell: React.FC = () => {
 
   // Nhận các sự kiện điều hướng từ Student UI.
   useEffect(() => {
-    const onSelectVehicle = () => setArea('reservation');
-    const onSelectSlot = () => setArea('parking');
+    const onSelectVehicle = (event: Event) => {
+      const detail = (event as CustomEvent<{ hubId?: string; vehicleId?: string }>).detail;
+      setSelectedVehicleTarget(detail ?? null);
+      setArea('reservation');
+    };
+    const onSelectSlot = (event: Event) => {
+      const detail = (event as CustomEvent<{ hubId?: string; slotId?: string }>).detail;
+      setSelectedSlotTarget(detail ?? null);
+      setArea('parking');
+    };
     const onSelectPort = () => setArea('charging');
 
     window.addEventListener('mobility:select-vehicle', onSelectVehicle);
@@ -577,15 +587,23 @@ const PortalShell: React.FC = () => {
 
             {area === 'reservation' && (
               <div className="student-content">
-                <h1>Đặt xe điện</h1>
-                <ReservationView mode="vehicle" />
+                <ReservationView
+                  mode="vehicle"
+                  preselectedHubId={selectedVehicleTarget?.hubId}
+                  preselectedVehicleId={selectedVehicleTarget?.vehicleId}
+                  onGoHome={() => setArea('search')}
+                />
               </div>
             )}
 
             {area === 'parking' && (
               <div className="student-content">
-                <h1>Đặt chỗ đỗ</h1>
-                <ReservationView mode="parking" />
+                <ReservationView
+                  mode="parking"
+                  preselectedHubId={selectedSlotTarget?.hubId}
+                  preselectedSlotId={selectedSlotTarget?.slotId}
+                  onGoHome={() => setArea('search')}
+                />
               </div>
             )}
 

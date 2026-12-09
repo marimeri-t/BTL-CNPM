@@ -6,5 +6,6 @@ export class ParkingTicket {
     public startTime: Date,
     public endTime: Date,
     public qrCode: string,
+    public licensePlate: string,
   ) {}
 }

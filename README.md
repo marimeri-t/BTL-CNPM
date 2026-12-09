@@ -5,7 +5,7 @@ Project skeleton for **Smart E-Mobility Hub** (CO3001 - Software Engineering, HC
 ## Architecture
 
 - **`frontend/`**: React + TypeScript + Vite + Tailwind CSS SPA (Student UI & Operator Dashboard)
-- **`backend/`**: Node.js + TypeScript + Express + WebSocket (`ws`) + **In-Memory RAM DataStore**
+- **`backend/`**: Node.js + TypeScript + Express + WebSocket (`ws`) + SQLite-backed `DataStore`
 - **`hub-simulator/`**: Standalone IoT simulator for VNU-HCM Hubs (`HUB_KTX_A`, `HUB_KTX_B`, `HUB_METRO`)
 - **`tests/`**: Unit & E2E integration test suite mapped to `TC-OV` & `TC-M1..NI`
 
@@ -19,7 +19,7 @@ BTL-CNPM/
 ├── README.md                                  # Tài liệu tổng quan, cấu trúc thư mục và hướng dẫn chạy
 ├── smart_e_mobility_hub_agent_blueprint_readme.md
 │
-├── backend/                                   # Server API Gateway + Business Logic + In-Memory Store
+├── backend/                                   # Server API Gateway + Business Logic + SQLite persistence
 │   ├── package.json
 │   ├── tsconfig.json
 │   ├── vitest.config.ts                       # Cấu hình Vitest trỏ tới thư mục ../tests/
@@ -95,13 +95,13 @@ BTL-CNPM/
 │       │
 │       └── infrastructure/                    # Persistence, External Adapters & Deployment Config
 │           ├── persistence/
-│           │   ├── DataStore.ts               # In-memory RAM Store (Map CRUD, lock/mutex, withTransaction rollback)
+│           │   ├── DataStore.ts               # SQLite persistence with Map cache, lock/mutex, and transaction rollback
 │           │   └── SeedData.ts                # Dữ liệu mẫu ĐHQG-HCM (4 Hub, 7 xe, cổng sạc, user mẫu)
 │           ├── integration/
 │           │   ├── index.ts
 │           │   ├── WebSocketBroadcaster.ts    # Phát sự kiện real-time qua /ws tới Frontend
 │           │   ├── IoTLockService.ts          # Gửi lệnh Lock/Unlock tới Hub Simulator
-│           │   ├── GPSLocationService.ts      # Kiểm tra bán kính vị trí người dùng/xe tại Hub
+│           │   ├── GPSLocationService.ts      # Kiểm tra tọa độ người dùng; GPS telemetry xe chưa kết nối
 │           │   ├── NotificationService.ts     # Thông báo đặt/hủy/quá hạn giữ chỗ
 │           │   ├── PushNotificationClient.ts  # Adapter gửi Push Notification (giả lập ngoại lệ E1)
 │           │   ├── SmsGatewayClient.ts        # Adapter gửi SMS Gateway (giả lập ngoại lệ E2)
@@ -180,24 +180,21 @@ BTL-CNPM/
 > - Đọc/ghi dữ liệu đi qua `DataStore` (`backend/src/infrastructure/persistence/DataStore.ts`), không lưu state rời rạc khó reset khi test.
 > - Sau khi chỉnh sửa một module, chạy kiểm tra bằng `cd backend && npm test` (hoặc chạy riêng file test của module đó, ví dụ `npx vitest run ../tests/m3_reservation.test.ts`).
 
-## Lưu trữ dữ liệu (In-Memory RAM DataStore — Không dùng Database/SQL)
+## Lưu trữ dữ liệu (SQLite)
 
-Dự án sử dụng **lưu trữ hoàn toàn trên RAM (In-Memory)** thông qua lớp Singleton [`DataStore`](backend/src/infrastructure/persistence/DataStore.ts), không phụ thuộc vào SQLite, SQL hay bất kỳ ORM nào:
+Backend yêu cầu **Node.js >=22.16.0** và dùng SQLite tích hợp qua `node:sqlite` trong lớp Singleton [`DataStore`](backend/src/infrastructure/persistence/DataStore.ts), không cần ORM hay package SQLite riêng.
 
-1. **Cấu trúc lưu trữ**: Toàn bộ thực thể lõi (`User`, `Student`, `Operator`, `UserSession`, `Hub`, `SharedVehicle`, `ParkingSlot`, `ChargingPort`, `Reservation`, `Trip`, `ParkingTicket`, `ChargingSchedule`) và thực thể nghiệp vụ (`Alert`, `IncidentTicket`, `DispatchPlan`, `DispatchOrder`, `ChargingSession`, `NotificationLog`, `SmsRetryTask`, `SavedSimulationScenario`) được quản lý bằng các `Map<string, T>` tập trung trên RAM với các thao tác CRUD (`findById`, `findAll`, `save`, `update`, `delete`, `clear`).
-2. **Khởi tạo dữ liệu mẫu tự động (`SeedData`)**: Mỗi khi Backend khởi động, [`SeedData.seed()`](backend/src/infrastructure/persistence/SeedData.ts) tự động nạp sẵn dữ liệu ĐHQG-HCM (4 Hub: *Hub KTX Khu A*, *Hub KTX Khu B*, *Hub ĐH Bách Khoa*, *Hub Ga Metro*; 7 xe điện với các mức pin khác nhau từ 15% đến 95%; tài khoản `ACTIVE`, `BLOCKED`, và `OPERATOR`).
-3. **Reset dữ liệu nhanh khi demo**: Gọi `POST /api/dev/reset-data` để xóa sạch RAM và nạp lại trạng thái `SeedData` ban đầu ngay lập tức.
-4. **An toàn đồng thời & Kiểm thử**:
-   - **Lock / Mutex & Transaction Rollback (`withTransaction`)**: Khóa tài nguyên theo `resourceKey` (ví dụ `vehicle:VEH_001`, `slot:...`, `port:...`) và tự động rollback snapshot nếu có lỗi giữa chừng.
-   - **Giả lập lỗi kết nối (`simulateConnectionError`)**: Bật `store.setSimulateConnectionError(true)` trong test để mô phỏng lỗi ghi và kiểm tra cơ chế rollback sạch sẽ (`TC-M3-07`).
-   - **Cô lập What-If Simulation**: `SimulationEngine.createIsolatedEnvironment()` dùng `structuredClone` để deep-clone dữ liệu từ `DataStore` sang `SimulationState`, đảm bảo chạy mô phỏng không bao giờ làm thay đổi dữ liệu vận hành thật trên RAM.
+1. **Lưu trữ bền vững**: Các collection được cache bằng `Map<string, T>` trong tiến trình và ghi vào bảng SQLite `datastore_entries`. Mặc định file DB là `backend/data/smart-e-mobility.sqlite` khi chạy lệnh từ thư mục `backend`; có thể đổi bằng biến môi trường `DATASTORE_DB_PATH`.
+2. **Kiểm thử**: Khi `NODE_ENV=test`, `DataStore` mặc định dùng SQLite `:memory:` để cô lập test. Có test riêng dùng file tạm để kiểm tra dữ liệu, `Date` và entity references sau khi mở lại DB.
+3. **Seed và reset**: [`SeedData.seed()`](backend/src/infrastructure/persistence/SeedData.ts) nạp dữ liệu mẫu ĐHQG-HCM khi DB chưa có dữ liệu. `POST /api/dev/reset-data` xóa dữ liệu đang lưu và nạp lại seed.
+4. **Transaction**: `withTransaction` kết hợp SQLite transaction/savepoint với snapshot rollback cho các `Map`; `simulateConnectionError` tiếp tục cho phép kiểm thử lỗi ghi. What-If Simulation vẫn chạy trên bản sao tách biệt, không ghi thay đổi mô phỏng vào `DataStore`.
 
-> **Lưu ý**: Vì dữ liệu nằm trên RAM, toàn bộ thay đổi runtime sẽ được reset về trạng thái `SeedData` mỗi khi restart server Backend.
+> **Tích hợp demo**: Nếu Hub Simulator hoặc IoT chưa chạy, thao tác khóa/mở khóa trả lỗi thay vì báo thành công giả. GPS vị trí phương tiện chưa được nối telemetry; thao tác nhận/trả xe yêu cầu trình duyệt cung cấp tọa độ người dùng.
 
 ## Quick Start
 
 ```bash
-# 1. Start Backend Server (REST + WebSocket + In-Memory Seed + Non-Interactive Schedulers)
+# 1. Start Backend Server (REST + WebSocket + SQLite + Non-Interactive Schedulers)
 cd backend && npm install && npm run dev
 
 # 2. Start Hub Simulator (Telemetry stream + IoT Lock listener)

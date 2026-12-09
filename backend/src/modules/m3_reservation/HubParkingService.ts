@@ -1,7 +1,7 @@
 import { DataStore } from '../../infrastructure/persistence/DataStore';
 import { GPSLocationService } from '../../infrastructure/integration/GPSLocationService';
 import { IoTLockService } from '../../infrastructure/integration/IoTLockService';
-import { ChargingPort, Hub, ParkingSlot } from '../../shared_core/entities';
+import { ChargingPort, Hub, ParkingSlot, SharedVehicle } from '../../shared_core/entities';
 import { PortStatus, SlotStatus } from '../../shared_core/enums';
 
 export class HubParkingService {
@@ -23,22 +23,32 @@ export class HubParkingService {
     return this.iotLockService.lockVehicle(vehicleId, parkingSlotId);
   }
 
-  checkCharging(vehicleId: string, chargingPortId?: string): boolean {
-    void vehicleId;
+  async unlockVehicle(vehicleId: string, parkingSlotId?: string): Promise<boolean> {
+    return this.iotLockService.unlockVehicle(vehicleId, parkingSlotId);
+  }
+
+  checkCharging(vehicleId: string, hubId: string, chargingPortId?: string): boolean {
     if (!chargingPortId) return false;
+    const vehicle = this.store.findById<SharedVehicle>('vehicles', vehicleId);
     const port = this.store.findById<ChargingPort>('chargingPorts', chargingPortId);
-    return Boolean(port && (port.status === PortStatus.AVAILABLE || port.status === PortStatus.ACTIVE));
+    return Boolean(
+      vehicle &&
+        this.store.findById<Hub>('hubs', hubId) &&
+        port &&
+        port.hubId === hubId &&
+        port.status === PortStatus.AVAILABLE,
+    );
   }
 
   findAndLockAvailableSlot(hubId: string, returnTime: Date): ParkingSlot | null {
-    void returnTime;
+    if (Number.isNaN(returnTime.getTime())) return null;
     return this.store.withTransaction(() => {
       const slot = this.store
         .findAll<ParkingSlot>('parkingSlots')
         .find((s) => s.hubId === hubId && s.status === SlotStatus.AVAILABLE);
       if (!slot) return null;
 
-      slot.updateState(SlotStatus.OCCUPIED, new Date());
+      slot.updateState(SlotStatus.RESERVED, new Date());
       this.store.save('parkingSlots', slot.slotId, slot);
       return slot;
     });
