@@ -1,4 +1,16 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  Bike,
+  CheckCircle2,
+  ClipboardList,
+  PlugZap,
+  RefreshCw,
+  ShieldAlert,
+  UserCheck,
+  Wrench,
+} from 'lucide-react';
 import { apiRequest } from '../../shared/apiClient';
 import { useAuth } from '../../shared/AuthContext';
 import { ApiEnvelope } from '../../shared/types';
@@ -947,95 +959,259 @@ export const DispatchIncidentView: React.FC<{ mode?: 'dispatch' | 'incidents' }>
   /* ================================================================== */
   /*                           INCIDENT VIEW                             */
   /* ================================================================== */
+  const openIncidentCount = incidents.filter((t) => t.status !== 'RESOLVED').length;
+  const resolvedIncidentCount = incidents.filter((t) => t.status === 'RESOLVED').length;
+
+  const getIncidentStatusMeta = (status: IncidentTicketItem['status']) => {
+    if (status === 'RESOLVED') {
+      return { label: 'Đã khắc phục', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    if (status === 'IN_PROGRESS') {
+      return { label: 'Đang xử lý', cls: 'bg-blue-50 text-blue-700 border-blue-200' };
+    }
+    return { label: 'Mới ghi nhận', cls: 'bg-amber-50 text-amber-800 border-amber-200' };
+  };
+
   return (
-    <section className="p-5 border rounded-xl bg-white shadow-sm space-y-4">
-      <div className="flex flex-wrap justify-between items-center gap-2">
-        <h2 className="text-lg font-semibold">Quản lý sự cố thiết bị (Incident Management)</h2>
+    <section className="space-y-5 text-slate-800">
+      {/* Header */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Quản lý sự cố thiết bị
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Ghi nhận hỏng hóc phương tiện hoặc cổng sạc, tự động chuyển trạng thái bảo trì và phân công kỹ thuật viên.
+          </p>
+        </div>
+
         <button
           type="button"
           onClick={() => void loadIncidents()}
-          className="px-3 py-1.5 border rounded hover:bg-slate-50 text-sm"
+          className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shadow-xs inline-flex items-center gap-2"
         >
-          Làm mới danh sách
+          <RefreshCw size={15} className="text-slate-500" />
+          <span>Làm mới danh sách</span>
         </button>
       </div>
 
-      <form onSubmit={handleCreateIncident} className="grid grid-cols-1 md:grid-cols-4 gap-2 text-sm">
-        <input
-          className="border px-3 py-1.5 rounded"
-          placeholder="Mã thiết bị (vd VEH_001, PORT_A1)"
-          value={deviceId}
-          onChange={(e) => setDeviceId(e.target.value)}
-          required
-        />
-        <select
-          className="border px-3 py-1.5 rounded"
-          value={deviceType}
-          onChange={(e) => setDeviceType(e.target.value as 'VEHICLE' | 'CHARGING_PORT')}
-        >
-          <option value="VEHICLE">VEHICLE (Phương tiện)</option>
-          <option value="CHARGING_PORT">CHARGING_PORT (Cổng sạc)</option>
-        </select>
-        <input
-          className="border px-3 py-1.5 rounded"
-          placeholder="Mô tả chi tiết lỗi..."
-          value={details}
-          onChange={(e) => setDetails(e.target.value)}
-        />
-        <button type="submit" className="px-3 py-1.5 bg-red-600 text-white rounded">
-          Báo cáo sự cố (MAINTENANCE)
-        </button>
-      </form>
+      {/* Summary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-medium text-slate-500">Tổng phiếu sự cố</span>
+            <div className="mt-1 text-2xl font-bold text-slate-900">{incidents.length}</div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+            <ClipboardList size={20} />
+          </span>
+        </article>
 
-      {incidentMsg && <p className="text-sm text-emerald-700">{incidentMsg}</p>}
-      {incidentError && <p className="text-sm text-red-600">{incidentError}</p>}
+        <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-medium text-slate-500">Đang mở / Đang xử lý</span>
+            <div className="mt-1 text-2xl font-bold text-amber-600">{openIncidentCount}</div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
+            <AlertTriangle size={20} />
+          </span>
+        </article>
 
-      {incidents.length === 0 ? (
-        <p className="text-sm text-slate-500">Chưa có phiếu sự cố nào được ghi nhận.</p>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm border-collapse">
-            <thead>
-              <tr className="border-b text-left text-slate-600">
-                <th className="py-2 pr-3">Thiết bị</th>
-                <th className="py-2 pr-3">Loại</th>
-                <th className="py-2 pr-3">Mô tả</th>
-                <th className="py-2 pr-3">Trạng thái</th>
-                <th className="py-2 pr-3">Kỹ thuật viên</th>
-                <th className="py-2">Phân công</th>
-              </tr>
-            </thead>
-            <tbody>
-              {incidents.map((t) => (
-                <tr key={t.ticketId} className="border-b">
-                  <td className="py-2 pr-3 font-medium">{t.deviceId}</td>
-                  <td className="py-2 pr-3">{t.deviceType}</td>
-                  <td className="py-2 pr-3">{t.details}</td>
-                  <td className="py-2 pr-3">
-                    <span className="px-2 py-0.5 rounded bg-slate-100 text-xs font-medium">{t.status}</span>
-                  </td>
-                  <td className="py-2 pr-3">{t.assignedStaffId || 'Chưa gán'}</td>
-                  <td className="py-2 flex items-center gap-2">
-                    <input
-                      className="border px-2 py-1 rounded w-28"
-                      placeholder="TECH-01"
-                      value={staffInputs[t.ticketId] ?? ''}
-                      onChange={(e) => setStaffInputs((prev) => ({ ...prev, [t.ticketId]: e.target.value }))}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleAssignIncident(t.ticketId)}
-                      className="px-2.5 py-1 bg-slate-800 text-white rounded text-xs"
-                    >
-                      Phân công
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <article className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-sm flex items-center justify-between gap-3">
+          <div>
+            <span className="text-xs font-medium text-slate-500">Đã khắc phục</span>
+            <div className="mt-1 text-2xl font-bold text-emerald-700">{resolvedIncidentCount}</div>
+          </div>
+          <span className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+            <CheckCircle2 size={20} />
+          </span>
+        </article>
+      </div>
+
+      {/* Create Incident Form Card */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
+              <ShieldAlert size={17} />
+            </span>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">Báo cáo sự cố thiết bị mới</h2>
+              <p className="text-xs text-slate-500">
+                Thiết bị gặp sự cố sẽ chuyển sang trạng thái bảo trì (MAINTENANCE) và hủy/điều chuyển đơn đặt bị ảnh hưởng.
+              </p>
+            </div>
+          </div>
         </div>
-      )}
+
+        <form onSubmit={handleCreateIncident} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+          <label className="md:col-span-3 flex flex-col gap-1.5 text-xs font-medium text-slate-600">
+            Mã thiết bị
+            <input
+              className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="VD: VEH_001, PORT_A1"
+              value={deviceId}
+              onChange={(e) => setDeviceId(e.target.value)}
+              required
+            />
+          </label>
+
+          <label className="md:col-span-3 flex flex-col gap-1.5 text-xs font-medium text-slate-600">
+            Loại thiết bị
+            <select
+              className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              value={deviceType}
+              onChange={(e) => setDeviceType(e.target.value as 'VEHICLE' | 'CHARGING_PORT')}
+            >
+              <option value="VEHICLE">Phương tiện (VEHICLE)</option>
+              <option value="CHARGING_PORT">Cổng sạc (CHARGING_PORT)</option>
+            </select>
+          </label>
+
+          <label className="md:col-span-3 flex flex-col gap-1.5 text-xs font-medium text-slate-600">
+            Mô tả chi tiết lỗi
+            <input
+              className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="VD: Khóa IoT kẹt, cổng sạc mất nguồn..."
+              value={details}
+              onChange={(e) => setDetails(e.target.value)}
+            />
+          </label>
+
+          <div className="md:col-span-3">
+            <button
+              type="submit"
+              className="w-full h-10 px-4 rounded-xl bg-red-600 text-white text-sm font-semibold hover:bg-red-700 transition shadow-xs inline-flex items-center justify-center gap-2"
+            >
+              <Wrench size={15} />
+              <span>Báo cáo sự cố</span>
+            </button>
+          </div>
+        </form>
+
+        {incidentMsg && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 p-3.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-sm text-emerald-800"
+          >
+            <CheckCircle2 size={16} className="shrink-0 mt-0.5 text-emerald-600" />
+            <span>{incidentMsg}</span>
+          </div>
+        )}
+        {incidentError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200/80 text-sm text-red-700"
+          >
+            <AlertCircle size={16} className="shrink-0 mt-0.5" />
+            <span>{incidentError}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Incident List Table Card */}
+      <div className="rounded-2xl border border-slate-200/90 bg-white shadow-sm overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">Danh sách phiếu sự cố</h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Theo dõi trạng thái xử lý và phân công kỹ thuật viên phụ trách từng sự cố
+            </p>
+          </div>
+          <span className="px-2.5 py-1 rounded-full bg-slate-100 text-slate-600 text-xs font-semibold">
+            {incidents.length} phiếu
+          </span>
+        </div>
+
+        {incidents.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <span className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-600 inline-flex items-center justify-center">
+              <CheckCircle2 size={22} />
+            </span>
+            <p className="text-sm font-medium text-slate-700">Chưa có phiếu sự cố nào được ghi nhận</p>
+            <p className="text-xs text-slate-500">
+              Toàn bộ phương tiện và cổng sạc đang vận hành bình thường. Nhập mã thiết bị ở biểu mẫu trên để tạo phiếu khi phát sinh lỗi.
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse min-w-[740px]">
+              <thead>
+                <tr className="bg-slate-50/80 text-[11px] font-semibold uppercase tracking-wider text-slate-500 border-b border-slate-100">
+                  <th className="px-5 py-3 text-left">Thiết bị</th>
+                  <th className="px-5 py-3 text-left">Phân loại</th>
+                  <th className="px-5 py-3 text-left">Mô tả lỗi</th>
+                  <th className="px-5 py-3 text-left">Trạng thái</th>
+                  <th className="px-5 py-3 text-left">Kỹ thuật viên</th>
+                  <th className="px-5 py-3 text-right">Phân công xử lý</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {incidents.map((t) => {
+                  const statusMeta = getIncidentStatusMeta(t.status);
+                  const isPort = t.deviceType === 'CHARGING_PORT';
+                  return (
+                    <tr key={t.ticketId} className="hover:bg-slate-50/70 transition">
+                      <td className="px-5 py-3.5">
+                        <div className="font-semibold text-slate-900">{t.deviceId}</div>
+                        <div className="text-[11px] text-slate-400 font-mono">{t.ticketId}</div>
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700 text-xs font-medium">
+                          {isPort ? (
+                            <PlugZap size={12} className="text-blue-600" />
+                          ) : (
+                            <Bike size={12} className="text-blue-600" />
+                          )}
+                          {isPort ? 'Cổng sạc' : 'Phương tiện'}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-700 max-w-[260px]">{t.details}</td>
+                      <td className="px-5 py-3.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-full border text-xs font-semibold ${statusMeta.cls}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3.5 text-slate-600">
+                        {t.assignedStaffId ? (
+                          <span className="inline-flex items-center gap-1 font-medium text-slate-800">
+                            <UserCheck size={13} className="text-emerald-600" />
+                            {t.assignedStaffId}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">Chưa gán</span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5">
+                        <div className="flex items-center justify-end gap-2">
+                          <input
+                            aria-label={`Mã kỹ thuật viên cho ${t.deviceId}`}
+                            className="h-9 px-2.5 rounded-lg border border-slate-200 bg-white text-xs text-slate-900 w-28 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                            placeholder="TECH-01"
+                            value={staffInputs[t.ticketId] ?? ''}
+                            onChange={(e) =>
+                              setStaffInputs((prev) => ({ ...prev, [t.ticketId]: e.target.value }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleAssignIncident(t.ticketId)}
+                            className="h-9 px-3 rounded-lg bg-blue-600 text-white hover:bg-blue-700 text-xs font-semibold transition shrink-0"
+                          >
+                            Phân công
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </section>
   );
 };

@@ -1,8 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { QRCodeSVG } from 'qrcode.react';
+import {
+  AlertCircle,
+  BatteryCharging,
+  CalendarClock,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Copy,
+  MapPin,
+  PlugZap,
+  QrCode,
+  RefreshCw,
+  Zap,
+} from 'lucide-react';
 import { apiRequest } from '../../shared/apiClient';
 import { useAuth } from '../../shared/AuthContext';
 import { ApiEnvelope } from '../../shared/types';
+import { QrCodeSvg } from '../reservation-view/M3Primitives';
 
 interface ChargingPortItem {
   portId: string;
@@ -13,412 +27,41 @@ interface ChargingPortItem {
   status: string;
 }
 
-interface Booking {
+interface RegistrationSuccessData {
   scheduleId: string;
   qrCode: string;
-  startTime: string; // ISO
-  endTime: string; // ISO
+  startTime: string;
+  endTime: string;
   hubLabel: string;
   portLabel: string;
-  pillar: string;
-  portType: string;
-  powerOutput: number;
-  currentBattery: number;
-  targetBattery: number;
+  vehicleId: string;
 }
 
-type Step = 'form' | 'success' | 'order' | 'progress';
-
 const HUB_OPTIONS = [
-  { id: 'HUB_KTX_A', label: 'Hub KTX Khu A', distance: '~120m', place: 'Hub KTX Khu A - Sân Đa Năng' },
-  { id: 'HUB_KTX_B', label: 'Hub KTX Khu B', distance: '~250m', place: 'Hub KTX Khu B - Sân Đa Năng' },
-  { id: 'HUB_BK', label: 'Hub ĐH Bách Khoa', distance: '~1.2km', place: 'Hub ĐH Bách Khoa' },
-  { id: 'HUB_METRO', label: 'Hub Ga Metro', distance: '~2.5km', place: 'Hub Ga Metro' },
+  { id: 'HUB_KTX_A', label: 'Hub KTX Khu A' },
+  { id: 'HUB_KTX_B', label: 'Hub KTX Khu B' },
+  { id: 'HUB_KHTN', label: 'Hub ĐH KHTN' },
+  { id: 'HUB_BK', label: 'Hub ĐH Bách Khoa' },
+  { id: 'HUB_METRO', label: 'Hub Ga Metro' },
 ];
 
 const PORT_TYPES = [
-  { id: 'TYPE_2', label: 'AC 7kW Chuẩn' },
-  { id: 'FAST_DC', label: 'DC 22kW Nhanh' },
+  { value: '', label: 'Tất cả chuẩn sạc' },
+  { value: 'TYPE_2', label: 'TYPE_2 (7.4 kW)' },
+  { value: 'FAST_DC', label: 'FAST_DC (22 kW)' },
 ];
 
-
-const VEHICLE = { id: '59-P1 832.94', name: 'Xe máy điện VinFast Feliz' };
-const BATTERY_CAPACITY_KWH = 9; // 60% (30->90) ≈ 5.4 kWh như trong thiết kế
-const pad = (n: number) => String(n).padStart(2, '0');
-const fmtTime = (iso: string) => {
-  const d = new Date(iso);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-const fmtDate = (iso: string) => {
-  const d = new Date(iso);
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`;
-};
-const fmtDuration = (min: number) => {
-  if (min < 60) return `${min} phút`;
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return m === 0 ? `${h} giờ` : `${h} giờ ${m} phút`;
-};
-const pillarOf = (p: ChargingPortItem) => {
-  const m = p.portNumber.match(/(\d+)/);
-  return m ? `Trụ S${m[1].padStart(2, '0')}` : p.portId;
-};
-const typeLabel = (t: string) => (t === 'FAST_DC' ? 'DC 22kW Nhanh' : 'AC 7kW Tiêu chuẩn');
-const pinFromQr = (s: string) => {
-  let h = 0;
-  for (const c of s) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  const n = String(h % 1_000_000).padStart(6, '0');
-  return `${n.slice(0, 3)} ${n.slice(3)}`;
-};
-
-const Svg: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = 'w-4 h-4', children }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    {children}
-  </svg>
-);
-const ZapIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" /></Svg>
-);
-const ClockIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><circle cx="12" cy="12" r="10" /><path d="M12 6v6l4 2" /></Svg>
-);
-const CheckCircleIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" /></Svg>
-);
-const NavIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><path d="m3 11 19-9-9 19-2-8-8-2z" /></Svg>
-);
-const PinIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0z" /><circle cx="12" cy="10" r="3" /></Svg>
-);
-const CopyIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><rect x="9" y="9" width="13" height="13" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" /></Svg>
-);
-const PowerIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><path d="M18.4 6.6a9 9 0 1 1-12.8 0" /><path d="M12 2v10" /></Svg>
-);
-const InfoIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></Svg>
-);
-const BikeIcon = ({ className }: { className?: string }) => (
-  <Svg className={className}><circle cx="5.5" cy="17.5" r="3" /><circle cx="18.5" cy="17.5" r="3" /><path d="M15 6h2l2 5.5M5.5 17.5 9 9h5l2 8.5M9 9 8 6H6" /></Svg>
-);
-
-const Card: React.FC<{ className?: string; children: React.ReactNode }> = ({ className = '', children }) => (
-  <div className={`bg-white rounded-2xl shadow-sm border border-slate-100 ${className}`}>{children}</div>
-);
-
-const SectionTitle: React.FC<{ n: number; title: string; right?: React.ReactNode }> = ({ n, title, right }) => (
-  <div className="flex items-center justify-between mb-4">
-    <div className="flex items-center gap-2">
-      <span className="w-5 h-5 rounded-full bg-blue-700 text-white text-[11px] font-bold flex items-center justify-center">{n}</span>
-      <h3 className="font-semibold text-slate-900 text-[15px]">{n === 0 ? '' : title}</h3>
-    </div>
-    {right}
-  </div>
-);
-
-const PageTitle: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <h1 className="text-[28px] font-bold text-slate-900 mb-6">{children}</h1>
-);
-
-const SessionInfo: React.FC<{ booking: Booking; hubPlace: string }> = ({ booking, hubPlace }) => (
-  <div className="space-y-2">
-    <div className="bg-indigo-50/70 rounded-lg px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] text-slate-500"><PinIcon className="w-3.5 h-3.5 text-blue-700" /> Vị trí & Cổng cắm</div>
-      <p className="font-semibold text-slate-900 text-sm mt-0.5">{booking.pillar} - Cổng {booking.portLabel}</p>
-      <p className="text-xs text-slate-500">{hubPlace}</p>
-    </div>
-    <div className="bg-indigo-50/70 rounded-lg px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[11px] text-slate-500"><BikeIcon className="w-3.5 h-3.5 text-blue-700" /> Phương tiện đăng ký</div>
-      <p className="font-semibold text-slate-900 text-sm mt-0.5">{VEHICLE.name}</p>
-      <p className="text-xs text-slate-500">Biển số: {VEHICLE.id}</p>
-    </div>
-    <div className="grid grid-cols-2 gap-2">
-      <div className="bg-indigo-50/70 rounded-lg px-3 py-2.5">
-        <p className="text-[11px] text-slate-500">Bắt đầu sạc</p>
-        <p className="font-bold text-slate-900">{fmtTime(booking.startTime)}</p>
-        <p className="text-xs text-slate-500">{fmtDate(booking.startTime)}</p>
-      </div>
-      <div className="bg-indigo-50/70 rounded-lg px-3 py-2.5">
-        <p className="text-[11px] text-slate-500">Nhiệt độ đầu sạc</p>
-        <p className="font-bold text-emerald-700">34°C - An toàn</p>
-        <p className="text-xs text-slate-500">Tự ngắt khi quá 55°C</p>
-      </div>
-    </div>
-  </div>
-);
-
-const SuccessView: React.FC<{ booking: Booking; onNext: () => void; onHome: () => void }> = ({ booking, onNext, onHome }) => {
-  const kwh = (((booking.targetBattery - booking.currentBattery) / 100) * BATTERY_CAPACITY_KWH).toFixed(1);
-  const rows: [React.ReactNode, string, string][] = [
-    [<ZapIcon key="a" className="w-3.5 h-3.5" />, 'Cổng sạc', `${booking.pillar} - Cổng ${booking.portLabel} (${typeLabel(booking.portType)})`],
-    [<PinIcon key="b" className="w-3.5 h-3.5" />, 'Địa điểm', booking.hubLabel],
-    [<ClockIcon key="c" className="w-3.5 h-3.5" />, 'Thời gian sạc', `${fmtTime(booking.startTime)}, ${fmtDate(booking.startTime)}`],
-    [<ZapIcon key="d" className="w-3.5 h-3.5" />, 'Nhu cầu sạc', `${booking.currentBattery}% → ${booking.targetBattery}% (~${kwh} kWh)`],
-  ];
-  return (
-    <div className="flex justify-center py-12">
-      <Card className="w-full max-w-[320px] p-6 text-center shadow-md">
-        <div className="relative mx-auto w-14 h-14 mb-4">
-          <div className="w-14 h-14 rounded-xl bg-teal-200 flex items-center justify-center">
-            <CheckCircleIcon className="w-7 h-7 text-teal-900" />
-          </div>
-          <span className="absolute -right-2 -bottom-2 w-6 h-6 rounded-full bg-blue-600 border-2 border-white flex items-center justify-center">
-            <ZapIcon className="w-3 h-3 text-white" />
-          </span>
-        </div>
-        <h2 className="text-lg font-bold text-slate-900">Đặt lịch sạc thành công!</h2>
-        <p className="text-xs text-slate-500 mt-1.5 leading-relaxed">
-          Hệ thống đã giữ chỗ cổng sạc cho xe bạn. Vui lòng đến Hub đúng giờ hẹn và cắm sạc vào phương tiện.
-        </p>
-
-        <div className="mt-5 bg-indigo-50/70 rounded-xl p-3 text-left">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-200/70">
-            <span className="text-[10px] font-semibold tracking-wide text-slate-500">MÃ ĐẶT LỊCH</span>
-            <span className="font-bold text-sm text-slate-900">#{booking.scheduleId}</span>
-          </div>
-          <div className="space-y-2 pt-2.5">
-            {rows.map(([icon, label, value]) => (
-              <div key={label} className="flex items-start justify-between gap-2 text-[11px]">
-                <span className="flex items-center gap-1 text-slate-500 shrink-0 text-blue-700">
-                  {icon}
-                  <span className="text-slate-500">{label}</span>
-                </span>
-                <span className="font-semibold text-slate-900 text-right">{value}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <button type="button" onClick={onNext} className="mt-4 w-full py-2.5 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold">
-          Xem tình trạng sạc →
-        </button>
-        <button type="button" onClick={onHome} className="mt-3 text-xs text-slate-700 hover:underline">
-          Quay lại trang chủ
-        </button>
-      </Card>
-    </div>
-  );
-};
-
-const OrderView: React.FC<{ booking: Booking; hubPlace: string; onCancel: () => void; onTrack: () => void }> = ({
-  booking,
-  hubPlace,
-  onCancel,
-  onTrack,
-}) => {
-  const pin = pinFromQr(booking.qrCode);
-  return (
-    <>
-      <PageTitle>Đơn đặt lịch sạc cá nhân</PageTitle>
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-5 items-start max-w-[1000px]">
-        <Card className="p-4 max-w-[380px]">
-          <div className="flex items-center justify-between bg-indigo-50 rounded-lg px-3 py-2">
-            <div>
-              <p className="text-[10px] font-semibold text-slate-500">MÃ ĐẶT GIỮ CHỖ</p>
-              <p className="font-bold text-blue-700 text-sm">#{booking.scheduleId}</p>
-            </div>
-            <span className="flex items-center gap-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 rounded-full px-2 py-0.5">
-              <CheckCircleIcon className="w-3 h-3" /> Vé điện tử hợp lệ
-            </span>
-          </div>
-
-          <div className="flex justify-center py-6">
-            <div className="relative p-3 bg-white rounded-xl shadow-md border border-slate-100">
-              <QRCodeSVG value={booking.qrCode} size={170} level="H" fgColor="#0f172a" />
-              <span className="absolute inset-0 m-auto w-8 h-8 rounded-md bg-blue-700 flex items-center justify-center border-2 border-white">
-                <ZapIcon className="w-4 h-4 text-white" />
-              </span>
-            </div>
-          </div>
-          <p className="text-center text-[11px] text-slate-500 mb-4">Quét mã QR tại đầu đọc barie vào để mở khóa cổng sạc</p>
-
-          <div className="flex items-center justify-between bg-indigo-50 rounded-lg px-3 py-2.5">
-            <div>
-              <p className="text-[11px] font-semibold text-slate-700">Mã số PIN / OTP dự phòng</p>
-              <p className="text-[10px] text-slate-500">Dùng khi camera nhận diện lỗi</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="bg-white rounded px-3 py-1.5 font-bold text-blue-700 tracking-widest text-lg">{pin}</span>
-              <button
-                type="button"
-                title="Sao chép"
-                onClick={() => void navigator.clipboard?.writeText(pin.replace(' ', ''))}
-                className="text-slate-500 hover:text-blue-700"
-              >
-                <CopyIcon className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        </Card>
-
-        <div className="space-y-4 max-w-[400px]">
-          <Card className="p-4">
-            <h3 className="font-semibold text-slate-900 mb-3">Thông tin phiên sạc</h3>
-            <SessionInfo booking={booking} hubPlace={hubPlace} />
-          </Card>
-          <Card className="p-3 space-y-2">
-            <button type="button" onClick={onTrack} className="w-full py-2 text-sm text-blue-700 font-semibold hover:bg-indigo-50 rounded-lg">
-              Theo dõi tiến trình sạc
-            </button>
-            <button type="button" onClick={onCancel} className="w-full py-2 text-sm text-red-600 font-semibold flex items-center justify-center gap-1.5 hover:bg-red-50 rounded-lg">
-              <PowerIcon className="w-3.5 h-3.5" /> Hủy đơn
-            </button>
-          </Card>
-        </div>
-      </div>
-    </>
-  );
-};
-
-const ProgressView: React.FC<{ booking: Booking; hubPlace: string; onStop: () => void }> = ({ booking, hubPlace, onStop }) => {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), 15_000);
-    return () => clearInterval(t);
-  }, []);
-
-  const start = new Date(booking.startTime).getTime();
-  const end = new Date(booking.endTime).getTime();
-  const totalMin = Math.max(1, Math.round((end - start) / 60_000));
-  const elapsedMin = Math.min(totalMin, Math.max(0, Math.round((now - start) / 60_000)));
-  const ratio = elapsedMin / totalMin;
-  const battery = Math.round(booking.currentBattery + ratio * (booking.targetBattery - booking.currentBattery));
-  const remainMin = totalMin - elapsedMin;
-
-  const totalKwh = ((booking.targetBattery - booking.currentBattery) / 100) * BATTERY_CAPACITY_KWH;
-  const chargedKwh = totalKwh * ratio;
-  const powerKw = booking.powerOutput * 0.97; // ~6.8kW với cổng 7kW
-  const amps = Math.round((powerKw * 1000) / 220);
-
-  // Vòng tròn
-  const R = 88;
-  const C = 2 * Math.PI * R;
-  const offset = C * (1 - battery / 100);
-
-  const stats = [
-    { label: 'Công suất tức thời', value: powerKw.toFixed(1), unit: 'kW', note: '● Dòng tải ổn định', noteClass: 'text-emerald-700' },
-    { label: 'Điện áp & Cường độ', value: '220', unit: `V - ${amps}A`, note: 'Chuẩn sạc Type 2 AC', noteClass: 'text-slate-500' },
-    {
-      label: 'Điện năng nạp',
-      value: chargedKwh.toFixed(1),
-      unit: `/ ${totalKwh.toFixed(1)} kWh`,
-      note: `Đạt ~${Math.round(ratio * 100)}% mức kỳ vọng`,
-      noteClass: 'text-slate-500',
-    },
-  ];
-
-  return (
-    <>
-      <PageTitle>Theo dõi tiến trình sạc</PageTitle>
-      <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-5 items-start">
-        <div className="space-y-4">
-          <Card className="p-5">
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-[10px] font-semibold tracking-wide text-slate-500">TRẠNG THÁI DUNG LƯỢNG</p>
-                <h3 className="font-semibold text-slate-900">Tiến độ nạp điện trực tiếp</h3>
-              </div>
-              <span className="flex items-center gap-1 text-[11px] font-semibold text-blue-700 bg-indigo-50 rounded px-2 py-1">
-                <ZapIcon className="w-3 h-3" /> Sạc nhanh AC
-              </span>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-6 mt-4">
-              <div className="relative w-[200px] h-[200px] shrink-0">
-                <svg viewBox="0 0 200 200" className="w-full h-full -rotate-90">
-                  <circle cx="100" cy="100" r={R} fill="none" stroke="#dbe4ff" strokeWidth="14" />
-                  <circle
-                    cx="100" cy="100" r={R} fill="none" stroke="#2563eb" strokeWidth="14" strokeLinecap="round"
-                    strokeDasharray={C} strokeDashoffset={offset}
-                    style={{ transition: 'stroke-dashoffset .6s ease' }}
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-[10px] font-semibold text-slate-500">MỨC PIN HIỆN TẠI</span>
-                  <span className="text-5xl font-bold text-slate-900 leading-none">
-                    {battery}<span className="text-2xl text-blue-600">%</span>
-                  </span>
-                  <span className="mt-1 text-[11px] text-slate-500 bg-indigo-50 rounded-full px-2 py-0.5">⚑ Mục tiêu {booking.targetBattery}%</span>
-                </div>
-              </div>
-
-              <div className="flex-1 min-w-[180px] space-y-3">
-                <div className="flex items-center gap-3 bg-indigo-50/70 rounded-xl p-3">
-                  <span className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-blue-700"><ClockIcon className="w-4 h-4" /></span>
-                  <div>
-                    <p className="text-[11px] text-slate-500">Thời gian đã sạc</p>
-                    <p className="font-bold text-slate-900">{elapsedMin} phút</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3 bg-indigo-50/70 rounded-xl p-3">
-                  <span className="w-9 h-9 rounded-lg bg-white flex items-center justify-center text-emerald-700"><ClockIcon className="w-4 h-4" /></span>
-                  <div>
-                    <p className="text-[11px] text-slate-500">Dự kiến đầy lúc</p>
-                    <p className="font-bold text-emerald-700">
-                      {fmtTime(booking.endTime)} <span className="text-xs font-normal text-slate-500">(còn {remainMin} phút)</span>
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <div className="flex justify-between text-[11px] mb-1.5">
-                <span className="text-slate-500">Bắt đầu ({booking.currentBattery}%)</span>
-                <span className="font-semibold text-blue-700">Hiện tại ({battery}%)</span>
-                <span className="text-emerald-700 font-medium">Mục tiêu ({booking.targetBattery}%)</span>
-              </div>
-              <div className="relative h-2 rounded-full bg-indigo-100">
-                <div className="h-2 rounded-full bg-blue-700" style={{ width: `${battery}%`, transition: 'width .6s ease' }} />
-                <span className="absolute -top-0.5 w-0.5 h-3 bg-emerald-700" style={{ left: `${booking.targetBattery}%` }} />
-              </div>
-            </div>
-          </Card>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {stats.map((s) => (
-              <Card key={s.label} className="p-4">
-                <p className="text-[11px] text-slate-600 font-medium">{s.label}</p>
-                <p className="mt-2 text-2xl font-bold text-slate-900">
-                  {s.value} <span className="text-sm font-medium text-slate-500">{s.unit}</span>
-                </p>
-                <p className={`mt-1 text-[11px] ${s.noteClass}`}>{s.note}</p>
-              </Card>
-            ))}
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          <Card className="p-4">
-            <h3 className="font-semibold text-slate-900 mb-3">Thông tin phiên sạc</h3>
-            <SessionInfo booking={booking} hubPlace={hubPlace} />
-          </Card>
-          <Card className="p-4">
-            <h3 className="font-semibold text-slate-900 mb-3">Tác vụ điều khiển</h3>
-            <button
-              type="button"
-              onClick={onStop}
-              className="w-full py-2 rounded-lg bg-indigo-50 text-red-600 text-sm font-semibold flex items-center justify-center gap-1.5 hover:bg-red-50"
-            >
-              <PowerIcon className="w-3.5 h-3.5" /> Dừng sạc từ xa
-            </button>
-            <div className="mt-3 flex gap-2 bg-indigo-50/70 rounded-lg p-3 text-xs text-slate-600">
-              <InfoIcon className="w-4 h-4 text-blue-700 shrink-0 mt-0.5" />
-              <div>
-                <p className="font-semibold text-slate-900">Văn hóa di chuyển xanh</p>
-                <p className="mt-0.5 leading-relaxed">
-                  Vui lòng di chuyển xe khỏi trụ sạc trong vòng <strong>15 phút</strong> sau khi pin đầy để nhường vị trí cho sinh viên khác.
-                </p>
-              </div>
-            </div>
-          </Card>
-        </div>
-      </div>
-    </>
-  );
-};
+function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString('vi-VN', {
+        hour: '2-digit',
+        minute: '2-digit',
+        day: '2-digit',
+        month: '2-digit',
+      });
+}
 
 export const ChargingRegisterView: React.FC = () => {
   const { token } = useAuth();
@@ -440,12 +83,20 @@ export const ChargingRegisterView: React.FC = () => {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
   const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(null);
+  const [registration, setRegistration] = useState<RegistrationSuccessData | null>(null);
+  const [copiedQr, setCopiedQr] = useState(false);
+  const [loadingPorts, setLoadingPorts] = useState(false);
+  const [calculating, setCalculating] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
-  const hub = HUB_OPTIONS.find((h) => h.id === hubId) ?? HUB_OPTIONS[0];
+  const selectedHubLabel = HUB_OPTIONS.find((h) => h.id === hubId)?.label ?? hubId;
+  const selectedPort = ports.find((p) => p.portId === portId) ?? null;
+  const batteryDelta = Math.max(0, targetBattery - currentBattery);
 
   const searchPorts = async (targetHub = hubId, targetType = portType) => {
     if (!token) return;
+    setLoadingPorts(true);
     setError('');
     try {
       const qs = new URLSearchParams({ hubId: targetHub });
@@ -453,9 +104,16 @@ export const ChargingRegisterView: React.FC = () => {
       const res = await apiRequest<ApiEnvelope<ChargingPortItem[]>>(`/charging/ports?${qs.toString()}`, {}, token);
       const list = res.data ?? [];
       setPorts(list);
-      setPortId(list.length > 0 ? list[0].portId : '');
+      if (list.length > 0) {
+        setPortId((prev) => (list.some((p) => p.portId === prev) ? prev : list[0].portId));
+      } else {
+        setPortId('');
+      }
+      setEstimatedMinutes(null);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setLoadingPorts(false);
     }
   };
 
@@ -463,10 +121,25 @@ export const ChargingRegisterView: React.FC = () => {
     void searchPorts(hubId, portType);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
-  useEffect(() => {
-    if (!portId || targetBattery <= currentBattery) {
-      setEstimatedMinutes(null);
-      return;
+
+  const handleCalculateTime = async () => {
+    if (!portId) return;
+    setCalculating(true);
+    setError('');
+    try {
+      const res = await apiRequest<ApiEnvelope<{ durationMinutes: number }>>(
+        '/charging/calculate',
+        {
+          method: 'POST',
+          body: JSON.stringify({ currentBattery, targetBattery, portId }),
+        },
+        token,
+      );
+      setEstimatedMinutes(res.data?.durationMinutes ?? null);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setCalculating(false);
     }
     const t = setTimeout(async () => {
       try {
@@ -489,12 +162,9 @@ export const ChargingRegisterView: React.FC = () => {
       setError('Không có cổng sạc khả dụng để đăng ký.');
       return;
     }
-    if (targetBattery <= currentBattery) {
-      setError('Mức pin mục tiêu phải lớn hơn mức pin hiện tại.');
-      return;
-    }
+    setSubmitting(true);
     setError('');
-    const selected = ports.find((p) => p.portId === portId);
+    setRegistration(null);
     try {
       const startIso = new Date(`${dateLocal}T${timeLocal}`).toISOString();
       const res = await apiRequest<
@@ -508,203 +178,397 @@ export const ChargingRegisterView: React.FC = () => {
         token,
       );
       if (res.data) {
-        setBooking({
+        setRegistration({
           scheduleId: res.data.schedule.scheduleId,
           qrCode: res.data.qrCode,
           startTime: res.data.schedule.startTime,
           endTime: res.data.schedule.endTime,
-          hubLabel: hub.label,
-          portLabel: selected?.portNumber ?? portId,
-          pillar: selected ? pillarOf(selected) : portId,
-          portType: selected?.portType ?? portType,
-          powerOutput: selected?.powerOutput ?? 7,
-          currentBattery,
-          targetBattery,
+          hubLabel: selectedHubLabel,
+          portLabel: selectedPort
+            ? `${selectedPort.portNumber} (${selectedPort.portId}) · ${selectedPort.portType} ${selectedPort.powerOutput} kW`
+            : portId,
+          vehicleId: vehicleId.trim() || 'PERSONAL_EV',
         });
-        setStep('success');
+        await searchPorts(hubId, portType);
       }
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setSubmitting(false);
     }
   };
 
-  const backToForm = () => {
-    setStep('form');
-    setBooking(null);
-    void searchPorts(hubId, portType);
+  const handleCopyQr = () => {
+    if (!registration?.qrCode) return;
+    void navigator.clipboard?.writeText(registration.qrCode);
+    setCopiedQr(true);
+    window.setTimeout(() => setCopiedQr(false), 1800);
   };
 
-  if (step !== 'form' && booking) {
-    if (step === 'success')
-      return <SuccessView booking={booking} onNext={() => setStep('order')} onHome={backToForm} />;
-    if (step === 'order')
-      return <OrderView booking={booking} hubPlace={hub.place} onCancel={backToForm} onTrack={() => setStep('progress')} />;
-    return <ProgressView booking={booking} hubPlace={hub.place} onStop={backToForm} />;
-  }
-
-  /* ---------- Màn 1: Form đặt lịch ---------- */
-  const inputCls = 'w-full bg-indigo-50 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-300';
-
   return (
-    <section>
-      <PageTitle>Đăng ký lịch sạc điện cho xe cá nhân</PageTitle>
+    <section className="space-y-5">
+      {/* Page Heading */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            Đăng ký sạc xe điện cá nhân
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            Chọn trạm Hub, chuẩn sạc phù hợp và đặt trước khung giờ sạc kèm mã QR check-in tại trụ.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void searchPorts(hubId, portType)}
+          disabled={loadingPorts}
+          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition shadow-xs disabled:opacity-60"
+        >
+          <RefreshCw size={15} className={loadingPorts ? 'animate-spin text-blue-600' : 'text-slate-500'} />
+          <span>Làm mới cổng sạc</span>
+        </button>
+      </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        {/* ----- Cột trái ----- */}
-        <div className="space-y-4">
-          <Card className="p-5">
-            <SectionTitle
-              n={1}
-              title="Chọn điểm sạc (Hub)"
-              right={
-                <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-700">
-                  <NavIcon className="w-3 h-3" /> Cách bạn {hub.distance}
-                </span>
-              }
-            />
-            <select
-              className={inputCls}
-              value={hubId}
-              onChange={(e) => {
-                setHubId(e.target.value);
-                void searchPorts(e.target.value, portType);
-              }}
-            >
-              {HUB_OPTIONS.map((h) => (
-                <option key={h.id} value={h.id}>{h.label}</option>
-              ))}
-            </select>
-          </Card>
-
-          <Card className="p-5">
-            <SectionTitle n={2} title="Chọn loại cổng sạc" />
-            <div className="grid grid-cols-2 gap-2 max-w-[300px]">
-              {PORT_TYPES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    setPortType(t.id);
-                    void searchPorts(hubId, t.id);
-                  }}
-                  className={`py-2 rounded-md text-xs font-semibold ${
-                    portType === t.id ? 'bg-blue-700 text-white' : 'bg-indigo-50 text-slate-600 hover:bg-indigo-100'
-                  }`}
-                >
-                  {t.label}
-                </button>
-              ))}
+      {/* Main 2-column Workspace */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.45fr)_minmax(310px,0.95fr)] gap-5 items-start">
+        {/* Left: Configuration Form */}
+        <div className="rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm space-y-6">
+          {/* Step 1: Hub & Port Type */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold">
+                1
+              </span>
+              <h2 className="text-base font-semibold text-slate-900">Chọn trạm Hub & chuẩn kết nối</h2>
             </div>
 
-            <div className="mt-5">
-              <SectionTitle n={3} title="Danh sách cổng sạc khả dụng" right={<span className="text-[11px] text-slate-500">Nhấn để chọn cổng</span>} />
-              {ports.length === 0 ? (
-                <p className="text-sm text-slate-500 py-4 text-center">Hết cổng sạc rảnh</p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <MapPin size={14} className="text-blue-600" />
+                  Nhà trạm Hub
+                </span>
+                <select
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  value={hubId}
+                  onChange={(e) => {
+                    const nextHub = e.target.value;
+                    setHubId(nextHub);
+                    void searchPorts(nextHub, portType);
+                  }}
+                >
+                  {HUB_OPTIONS.map((h) => (
+                    <option key={h.id} value={h.id}>
+                      {h.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <PlugZap size={14} className="text-blue-600" />
+                  Chuẩn kết nối
+                </span>
+                <select
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  value={portType}
+                  onChange={(e) => {
+                    const nextType = e.target.value;
+                    setPortType(nextType);
+                    void searchPorts(hubId, nextType);
+                  }}
+                >
+                  {PORT_TYPES.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+
+            {/* Port Cards */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                <span>Cổng sạc khả dụng tại {selectedHubLabel}</span>
+                <span>{ports.length} cổng sẵn sàng</span>
+              </div>
+
+              {loadingPorts ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-center text-sm text-slate-500">
+                  Đang tải danh sách cổng sạc...
+                </div>
+              ) : ports.length === 0 ? (
+                <div className="p-6 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 text-center space-y-1">
+                  <p className="text-sm font-medium text-slate-700">
+                    Hiện hết cổng sạc phù hợp tại {selectedHubLabel}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Vui lòng chọn chuẩn sạc khác hoặc chuyển sang nhà trạm Hub lân cận.
+                  </p>
+                </div>
               ) : (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {ports.map((p) => {
-                    const active = p.portId === portId;
+                    const isSelected = p.portId === portId;
                     return (
                       <button
                         key={p.portId}
                         type="button"
-                        onClick={() => setPortId(p.portId)}
-                        className={`text-left rounded-xl p-3 border-2 transition ${
-                          active ? 'border-blue-700 bg-blue-50/60' : 'border-transparent bg-indigo-50/70 hover:bg-indigo-50'
+                        onClick={() => {
+                          setPortId(p.portId);
+                          setEstimatedMinutes(null);
+                        }}
+                        className={`text-left p-3.5 rounded-xl border transition flex items-start justify-between gap-3 ${
+                          isSelected
+                            ? 'border-blue-500 bg-blue-50/60 ring-2 ring-blue-100'
+                            : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className={`font-semibold text-sm ${active ? 'text-blue-700' : 'text-slate-800'}`}>Cổng {p.portNumber}</span>
-                          {active ? (
-                            <span className="flex items-center gap-1 text-[10px] font-semibold text-white bg-blue-700 rounded px-1.5 py-0.5">
-                              <span className="w-1.5 h-1.5 bg-white rounded-full" /> Đang chọn
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold text-sm text-slate-900">
+                              Trụ {p.portNumber}
                             </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 rounded px-1.5 py-0.5">Trống</span>
-                          )}
+                            <span className="text-xs text-slate-400 font-mono">{p.portId}</span>
+                          </div>
+                          <div className="inline-flex items-center gap-1.5 text-xs text-slate-600">
+                            <Zap size={12} className="text-blue-600" />
+                            <span>
+                              {p.portType} · <strong>{p.powerOutput} kW</strong>
+                            </span>
+                          </div>
                         </div>
-                        <div className="flex items-center justify-between mt-2 text-[11px] text-slate-500">
-                          <span className="flex items-center gap-1">
-                            <ZapIcon className="w-3 h-3 text-blue-600" /> {p.powerOutput}kW {p.portType === 'FAST_DC' ? 'Nhanh' : 'Tiêu chuẩn'}
-                          </span>
-                          <span className={active ? 'text-blue-700 font-semibold' : ''}>{pillarOf(p)}</span>
-                        </div>
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold shrink-0">
+                          {isSelected ? <Check size={11} /> : <span>•</span>}
+                          Sẵn sàng
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               )}
             </div>
-          </Card>
+          </div>
+
+          <hr className="border-slate-100" />
+
+          {/* Step 2: Vehicle & Battery Details */}
+          <div className="space-y-4">
+            <div className="flex items-center gap-2.5">
+              <span className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-xs font-bold">
+                2
+              </span>
+              <h2 className="text-base font-semibold text-slate-900">Thông tin xe & mức pin mong muốn</h2>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span>Biển số / Mã xe cá nhân</span>
+                <input
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  placeholder="VD: 59-MD1-123.45"
+                  value={vehicleId}
+                  onChange={(e) => setVehicleId(e.target.value)}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span className="inline-flex items-center gap-1.5">
+                  <CalendarClock size={14} className="text-blue-600" />
+                  Thời gian bắt đầu sạc
+                </span>
+                <input
+                  type="datetime-local"
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  value={startTimeLocal}
+                  onChange={(e) => setStartTimeLocal(e.target.value)}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span>Pin hiện tại (%)</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={99}
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  value={currentBattery}
+                  onChange={(e) => {
+                    setCurrentBattery(Number(e.target.value));
+                    setEstimatedMinutes(null);
+                  }}
+                />
+              </label>
+
+              <label className="flex flex-col gap-1.5 text-sm font-medium text-slate-700">
+                <span>Pin mục tiêu (%)</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={100}
+                  className="h-10 px-3.5 rounded-xl border border-slate-200 bg-white text-sm text-slate-900 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+                  value={targetBattery}
+                  onChange={(e) => {
+                    setTargetBattery(Number(e.target.value));
+                    setEstimatedMinutes(null);
+                  }}
+                />
+              </label>
+            </div>
+
+            {/* Battery Range Preview Bar */}
+            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 space-y-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-slate-600">
+                  <BatteryCharging size={14} className="text-emerald-600" />
+                  Mức pin cần nạp thêm
+                </span>
+                <span className="font-semibold text-slate-900">
+                  {currentBattery}% → {targetBattery}%{' '}
+                  <span className="text-emerald-700">(+{batteryDelta}%)</span>
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-slate-200/80 overflow-hidden relative">
+                <div
+                  className="h-full bg-slate-400 rounded-l-full absolute left-0 top-0"
+                  style={{ width: `${Math.min(100, Math.max(0, currentBattery))}%` }}
+                />
+                <div
+                  className="h-full bg-emerald-500 absolute top-0 transition-all"
+                  style={{
+                    left: `${Math.min(100, Math.max(0, currentBattery))}%`,
+                    width: `${Math.min(100 - Math.max(0, currentBattery), batteryDelta)}%`,
+                  }}
+                />
+              </div>
+            </div>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-xl bg-red-50 border border-red-200/80 text-sm text-red-700"
+            >
+              <AlertCircle size={16} className="shrink-0 mt-0.5" />
+              <span>{error}</span>
+            </div>
+          )}
         </div>
 
-        {/* ----- Cột phải ----- */}
-        <Card className="p-5">
-          <SectionTitle n={4} title="Chọn ngày & khung giờ sạc" />
-          <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sạc</label>
-          <input type="date" className={inputCls} value={dateLocal} onChange={(e) => setDateLocal(e.target.value)} />
-
-          <label className="block text-xs font-semibold text-slate-700 mt-4 mb-1">Thời gian bắt đầu sạc</label>
-          <input type="time" className={inputCls} value={timeLocal} onChange={(e) => setTimeLocal(e.target.value)} />
-          <p className="text-[11px] text-slate-500 mt-1">Giữ chỗ tự động 15 phút từ giờ bắt đầu</p>
-
-          <hr className="my-5 border-slate-100" />
-
-          <SectionTitle n={5} title="Mức pin & Nhu cầu sạc" />
-          <div className="grid grid-cols-2 gap-5">
-            <div>
-              <div className="flex justify-between text-[11px] text-slate-500">
-                <span>Mức pin hiện tại:</span>
-                <span className="font-bold text-sm text-slate-900">{currentBattery}%</span>
-              </div>
-              <input
-                type="range" min={0} max={99} value={currentBattery}
-                onChange={(e) => setCurrentBattery(Number(e.target.value))}
-                className="w-full mt-1 accent-blue-700"
-              />
+        {/* Right: Summary, Actions & QR Ticket */}
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-sm space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-semibold text-slate-900">Tóm tắt lịch sạc</h2>
+              <span className="px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 text-xs font-semibold">
+                Xe cá nhân
+              </span>
             </div>
-            <div>
-              <div className="flex justify-between text-[11px] text-slate-500">
-                <span>Mục tiêu nạp đầy:</span>
-                <span className="font-bold text-sm text-blue-700">{targetBattery}%</span>
+
+            <dl className="space-y-2.5 text-sm">
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100">
+                <dt className="text-slate-500">Trạm Hub</dt>
+                <dd className="font-medium text-slate-900">{selectedHubLabel}</dd>
               </div>
-              <input
-                type="range" min={1} max={100} value={targetBattery}
-                onChange={(e) => setTargetBattery(Number(e.target.value))}
-                className="w-full mt-1 accent-blue-700"
-              />
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100">
+                <dt className="text-slate-500">Cổng sạc</dt>
+                <dd className="font-medium text-slate-900">
+                  {selectedPort
+                    ? `Trụ ${selectedPort.portNumber} (${selectedPort.powerOutput} kW)`
+                    : 'Chưa chọn'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5 border-b border-slate-100">
+                <dt className="text-slate-500">Biển số / Mã xe</dt>
+                <dd className="font-medium text-slate-900">{vehicleId.trim() || 'PERSONAL_EV'}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-2 py-1.5">
+                <dt className="text-slate-500">Thời gian ước tính</dt>
+                <dd className="font-semibold text-blue-700">
+                  {estimatedMinutes !== null ? `${estimatedMinutes} phút` : 'Bấm tính để ước lượng'}
+                </dd>
+              </div>
+            </dl>
+
+            {estimatedMinutes !== null && (
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-blue-50 border border-blue-100 text-sm text-blue-800">
+                <Clock3 size={16} className="text-blue-600 shrink-0" />
+                <span>
+                  Dự kiến sạc từ {currentBattery}% lên {targetBattery}% mất khoảng{' '}
+                  <strong>{estimatedMinutes} phút</strong>.
+                </span>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={!portId || calculating}
+                onClick={() => void handleCalculateTime()}
+                className="w-full h-10 px-4 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              >
+                <Clock3 size={15} className="text-blue-600" />
+                <span>{calculating ? 'Đang tính toán...' : 'Tính thời gian sạc dự kiến'}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!portId || submitting}
+                onClick={() => void handleRegisterCharging()}
+                className="w-full h-11 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 transition shadow-xs disabled:opacity-50 inline-flex items-center justify-center gap-2"
+              >
+                <QrCode size={16} />
+                <span>{submitting ? 'Đang tạo lịch sạc...' : 'Xác nhận đăng ký & Tạo mã QR'}</span>
+              </button>
             </div>
           </div>
 
-          {estimatedMinutes !== null && (
-            <p className="mt-2 flex items-center gap-1 text-[11px] text-emerald-700">
-              <ZapIcon className="w-3 h-3" /> Dự kiến thời gian sạc: ~{fmtDuration(estimatedMinutes)}
-            </p>
+          {/* Success QR Card */}
+          {registration && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 shadow-sm space-y-4">
+              <div className="flex items-start gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={18} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-emerald-900">Đăng ký lịch sạc thành công!</h3>
+                  <p className="text-xs text-emerald-700 mt-0.5">
+                    Quét mã QR dưới đây tại trụ sạc để bắt đầu phiên sạc.
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-white rounded-xl p-4 border border-emerald-100 flex flex-col items-center gap-3">
+                <QrCodeSvg seed={registration.qrCode} size="md" />
+                <div className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-50 border border-slate-200/80 text-xs">
+                  <code className="text-slate-700 font-mono truncate">{registration.qrCode}</code>
+                  <button
+                    type="button"
+                    onClick={handleCopyQr}
+                    className="inline-flex items-center gap-1 text-blue-600 font-semibold shrink-0 hover:text-blue-700"
+                  >
+                    {copiedQr ? <Check size={13} /> : <Copy size={13} />}
+                    {copiedQr ? 'Đã chép' : 'Chép'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="text-xs text-emerald-900/90 space-y-1">
+                <div>
+                  Mã lịch: <strong className="font-mono">{registration.scheduleId}</strong>
+                </div>
+                <div>
+                  Vị trí: <strong>{registration.hubLabel}</strong> · {registration.portLabel}
+                </div>
+                <div>
+                  Khung giờ: <strong>{formatDateTime(registration.startTime)}</strong> →{' '}
+                  <strong>{formatDateTime(registration.endTime)}</strong>
+                </div>
+              </div>
+            </div>
           )}
-          {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
-
-          <div className="mt-8 grid grid-cols-[1fr_2fr] gap-3">
-            <button
-              type="button"
-              onClick={() => {
-                setCurrentBattery(30);
-                setTargetBattery(90);
-                setError('');
-              }}
-              className="py-3 rounded-lg bg-indigo-50 text-slate-700 text-sm font-semibold hover:bg-indigo-100"
-            >
-              Hủy bỏ
-            </button>
-            <button
-              type="button"
-              disabled={!portId}
-              onClick={() => void handleRegister()}
-              className="py-3 rounded-lg bg-blue-700 hover:bg-blue-800 text-white text-sm font-semibold flex items-center justify-center gap-2 disabled:opacity-50"
-            >
-              <CheckCircleIcon className="w-4 h-4" /> Xác nhận đặt lịch sạc
-            </button>
-          </div>
-        </Card>
+        </div>
       </div>
     </section>
   );
