@@ -580,7 +580,6 @@ const PortalShell: React.FC = () => {
           <>
             {area === 'search' && (
               <div className="student-content">
-                <h1>Tra cứu Hub</h1>
                 <SearchView />
               </div>
             )}
@@ -609,7 +608,6 @@ const PortalShell: React.FC = () => {
 
             {area === 'charging' && (
               <div className="student-content">
-                <h1>Đặt lịch sạc</h1>
                 <ChargingRegisterView />
               </div>
             )}
