@@ -16,8 +16,8 @@ interface ChargingPortItem {
 interface Booking {
   scheduleId: string;
   qrCode: string;
-  startTime: string; // ISO
-  endTime: string; // ISO
+  startTime: string; 
+  endTime: string; 
   hubLabel: string;
   portLabel: string;
   pillar: string;
@@ -41,10 +41,12 @@ const PORT_TYPES = [
   { id: 'FAST_DC', label: 'DC 22kW Nhanh' },
 ];
 
-
 const VEHICLE = { id: '59-P1 832.94', name: 'Xe máy điện VinFast Feliz' };
-const BATTERY_CAPACITY_KWH = 9; // 60% (30->90) ≈ 5.4 kWh như trong thiết kế
+const CANCEL_ENDPOINT = '/charging/cancel';
+const CANCEL_REASONS = ['Thay đổi kế hoạch di chuyển', 'Đặt nhầm giờ hoặc cổng sạc', 'Muốn đổi sang Hub khác', 'Lý do khác'];
+const BATTERY_CAPACITY_KWH = 9; 
 const pad = (n: number) => String(n).padStart(2, '0');
+
 const fmtTime = (iso: string) => {
   const d = new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -289,10 +291,9 @@ const ProgressView: React.FC<{ booking: Booking; hubPlace: string; onStop: () =>
 
   const totalKwh = ((booking.targetBattery - booking.currentBattery) / 100) * BATTERY_CAPACITY_KWH;
   const chargedKwh = totalKwh * ratio;
-  const powerKw = booking.powerOutput * 0.97; // ~6.8kW với cổng 7kW
+  const powerKw = booking.powerOutput * 0.97; 
   const amps = Math.round((powerKw * 1000) / 220);
 
-  // Vòng tròn
   const R = 88;
   const C = 2 * Math.PI * R;
   const offset = C * (1 - battery / 100);
@@ -420,6 +421,57 @@ const ProgressView: React.FC<{ booking: Booking; hubPlace: string; onStop: () =>
   );
 };
 
+const CancelDialog: React.FC<{
+  booking: Booking;
+  loading: boolean;
+  error: string;
+  onClose: () => void;
+  onConfirm: (reason: string) => void;
+}> = ({ booking, loading, error, onClose, onConfirm }) => {
+  const [reason, setReason] = useState(CANCEL_REASONS[0]);
+  return (
+    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" onClick={loading ? undefined : onClose}>
+      <div role="dialog" aria-modal="true" className="w-full max-w-[380px] bg-white rounded-2xl shadow-xl p-5" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-3">
+          <span className="w-10 h-10 rounded-full bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+            <PowerIcon className="w-5 h-5" />
+          </span>
+          <div>
+            <h3 className="font-bold text-slate-900">Hủy lịch sạc?</h3>
+            <p className="text-xs text-slate-500">Mã lịch #{booking.scheduleId}</p>
+          </div>
+        </div>
+
+        <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+          Lịch sạc tại <strong>{booking.hubLabel}</strong> ({booking.pillar} - Cổng {booking.portLabel}) lúc{' '}
+          <strong>{fmtTime(booking.startTime)}, {fmtDate(booking.startTime)}</strong> sẽ bị hủy và cổng sạc được nhả cho sinh viên khác.
+        </p>
+
+        <fieldset className="mt-3 space-y-1.5" disabled={loading}>
+          <legend className="text-xs font-semibold text-slate-700 mb-1">Lý do hủy</legend>
+          {CANCEL_REASONS.map((r) => (
+            <label key={r} className={`flex items-center gap-2 text-sm rounded-lg px-3 py-2 cursor-pointer ${reason === r ? 'bg-indigo-50 text-blue-700 font-medium' : 'text-slate-600 hover:bg-slate-50'}`}>
+              <input type="radio" name="cancel-reason" className="accent-blue-700" checked={reason === r} onChange={() => setReason(r)} />
+              {r}
+            </label>
+          ))}
+        </fieldset>
+
+        {error && <p className="mt-3 text-xs text-red-600">{error}</p>}
+
+        <div className="mt-5 grid grid-cols-2 gap-3">
+          <button type="button" disabled={loading} onClick={onClose} className="py-2.5 rounded-lg bg-indigo-50 text-slate-700 text-sm font-semibold hover:bg-indigo-100 disabled:opacity-50">
+            Giữ lịch
+          </button>
+          <button type="button" disabled={loading} onClick={() => onConfirm(reason)} className="py-2.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-sm font-semibold disabled:opacity-60">
+            {loading ? 'Đang hủy...' : 'Xác nhận hủy'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const ChargingRegisterView: React.FC = () => {
   const { token } = useAuth();
   const [step, setStep] = useState<Step>('form');
@@ -441,6 +493,10 @@ export const ChargingRegisterView: React.FC = () => {
   });
   const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showCancel, setShowCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState('');
 
   const hub = HUB_OPTIONS.find((h) => h.id === hubId) ?? HUB_OPTIONS[0];
 
@@ -461,8 +517,8 @@ export const ChargingRegisterView: React.FC = () => {
 
   useEffect(() => {
     void searchPorts(hubId, portType);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
+
   useEffect(() => {
     if (!portId || targetBattery <= currentBattery) {
       setEstimatedMinutes(null);
@@ -481,7 +537,6 @@ export const ChargingRegisterView: React.FC = () => {
       }
     }, 300);
     return () => clearTimeout(t);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [portId, currentBattery, targetBattery]);
 
   const handleRegister = async () => {
@@ -521,6 +576,7 @@ export const ChargingRegisterView: React.FC = () => {
           currentBattery,
           targetBattery,
         });
+        setNotice('');
         setStep('success');
       }
     } catch (err) {
@@ -534,20 +590,68 @@ export const ChargingRegisterView: React.FC = () => {
     void searchPorts(hubId, portType);
   };
 
+  const handleCancelSchedule = async (reason: string) => {
+    if (!booking) return;
+    setCancelling(true);
+    setCancelError('');
+    try {
+      await apiRequest<ApiEnvelope<unknown>>(
+        CANCEL_ENDPOINT,
+        { method: 'POST', body: JSON.stringify({ scheduleId: booking.scheduleId, reason }) },
+        token,
+      );
+      const id = booking.scheduleId;
+      setShowCancel(false);
+      backToForm();
+      setNotice(`Đã hủy lịch sạc #${id}. Cổng sạc đã được nhả cho sinh viên khác.`);
+    } catch (err) {
+      setCancelError((err as Error).message || 'Hủy lịch thất bại, vui lòng thử lại.');
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const openCancel = () => {
+    setCancelError('');
+    setShowCancel(true);
+  };
+
   if (step !== 'form' && booking) {
-    if (step === 'success')
-      return <SuccessView booking={booking} onNext={() => setStep('order')} onHome={backToForm} />;
-    if (step === 'order')
-      return <OrderView booking={booking} hubPlace={hub.place} onCancel={backToForm} onTrack={() => setStep('progress')} />;
-    return <ProgressView booking={booking} hubPlace={hub.place} onStop={backToForm} />;
+    const view =
+      step === 'success' ? (
+        <SuccessView booking={booking} onNext={() => setStep('order')} onHome={backToForm} />
+      ) : step === 'order' ? (
+        <OrderView booking={booking} hubPlace={hub.place} onCancel={openCancel} onTrack={() => setStep('progress')} />
+      ) : (
+        <ProgressView booking={booking} hubPlace={hub.place} onStop={backToForm} />
+      );
+    return (
+      <>
+        {view}
+        {showCancel && (
+          <CancelDialog
+            booking={booking}
+            loading={cancelling}
+            error={cancelError}
+            onClose={() => setShowCancel(false)}
+            onConfirm={(r) => void handleCancelSchedule(r)}
+          />
+        )}
+      </>
+    );
   }
 
-  /* ---------- Màn 1: Form đặt lịch ---------- */
   const inputCls = 'w-full bg-indigo-50 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-300';
 
   return (
     <section>
       <PageTitle>Đăng ký lịch sạc điện cho xe cá nhân</PageTitle>
+      {notice && (
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-emerald-50 border border-emerald-100 px-4 py-3 text-sm text-emerald-800">
+          <span className="flex items-center gap-2"><CheckCircleIcon className="w-4 h-4" /> {notice}</span>
+          <button type="button" onClick={() => setNotice('')} className="text-emerald-700 hover:underline text-xs font-semibold">Đóng</button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         {/* ----- Cột trái ----- */}
@@ -638,7 +742,6 @@ export const ChargingRegisterView: React.FC = () => {
           </Card>
         </div>
 
-        {/* ----- Cột phải ----- */}
         <Card className="p-5">
           <SectionTitle n={4} title="Chọn ngày & khung giờ sạc" />
           <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sạc</label>
