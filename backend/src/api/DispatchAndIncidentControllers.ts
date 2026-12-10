@@ -28,6 +28,7 @@ export class DispatchController {
     this.router.post('/move', requireAuth([Role.OPERATOR]), this.moveVehicleNow.bind(this));
     this.router.post('/orders/:orderId/destination', requireAuth([Role.OPERATOR]), this.updateDestination.bind(this));
     this.router.post('/orders/:orderId/arrival', requireAuth([Role.OPERATOR]), this.confirmArrival.bind(this));
+    this.router.post('/orders/:orderId/complete', requireAuth([Role.OPERATOR]), this.confirmArrival.bind(this));
   }
 
   configureHubThresholds(req: Request, res: Response): void {

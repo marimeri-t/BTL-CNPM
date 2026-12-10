@@ -1,0 +1,535 @@
+/* ===== Tổng quan mạng lưới Mobility Hub — tất cả scope trong .ov ===== */
+
+.ov {
+  --ov-bg: #f4f6fa;
+  --ov-surface: #ffffff;
+  --ov-border: #e3e8f0;
+  --ov-text: #1b2536;
+  --ov-muted: #667085;
+  --ov-primary: #1f5eff;
+  --ov-primary-dark: #1648cc;
+  --ov-primary-tint: #eef3ff;
+
+  --ov-red: #d92d20;
+  --ov-red-tint: #fef0ee;
+  --ov-amber: #dc7c0a;
+  --ov-amber-tint: #fff5e6;
+  --ov-green: #12a05c;
+  --ov-green-tint: #e8f7ef;
+  --ov-gray: #667085;
+  --ov-gray-tint: #eef0f4;
+
+  color: var(--ov-text);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  font-size: 14px;
+}
+
+.ov *,
+.ov *::before,
+.ov *::after {
+  box-sizing: border-box;
+}
+
+.ov h1,
+.ov h2,
+.ov h3,
+.ov p {
+  margin: 0;
+}
+
+/* ---------- Tiêu đề ---------- */
+.ov-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ov-title {
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.ov-error {
+  padding: 10px 14px;
+  border: 1px solid #f5c2bd;
+  border-radius: 8px;
+  background: var(--ov-red-tint);
+  color: var(--ov-red);
+}
+
+/* ---------- Nút ---------- */
+.ov-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.ov-btn:focus-visible,
+.ov-sort:focus-visible,
+.ov-alert-card:focus-visible {
+  outline: 2px solid var(--ov-primary);
+  outline-offset: 2px;
+}
+
+.ov-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ov-btn-primary {
+  background: var(--ov-primary);
+  color: #fff;
+}
+.ov-btn-primary:hover:not(:disabled) {
+  background: var(--ov-primary-dark);
+}
+
+.ov-btn-soft {
+  background: var(--ov-primary-tint);
+  color: var(--ov-primary);
+  border-color: #d3e0ff;
+}
+.ov-btn-soft:hover:not(:disabled) {
+  background: #e1eaff;
+}
+
+.ov-btn-danger-soft {
+  background: var(--ov-red-tint);
+  color: var(--ov-red);
+  border-color: #f7cdc8;
+}
+.ov-btn-danger-soft:hover:not(:disabled) {
+  background: #fde3e0;
+}
+
+.ov-spin {
+  animation: ov-rotate 0.9s linear infinite;
+}
+@keyframes ov-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- Thẻ thống kê ---------- */
+.ov-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ov-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 18px;
+  background: var(--ov-surface);
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+}
+
+.ov-stat-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ov-stat-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ov-muted);
+}
+
+.ov-icon-tile {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--ov-primary-tint);
+  color: var(--ov-primary);
+}
+
+.ov-stat-value {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.ov-stat-value small {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ov-muted);
+}
+
+.ov-stat-meta {
+  font-size: 12px;
+  color: var(--ov-muted);
+}
+
+.ov-stat-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 12px;
+  color: var(--ov-muted);
+}
+.ov-stat-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ov-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex: none;
+}
+.ov-dot.green { background: var(--ov-green); }
+.ov-dot.amber { background: var(--ov-amber); }
+.ov-dot.red   { background: var(--ov-red); }
+.ov-dot.gray  { background: var(--ov-gray); }
+
+.ov-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: #e9edf4;
+  overflow: hidden;
+}
+.ov-bar-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+}
+.ov-bar-fill.blue  { background: var(--ov-primary); }
+.ov-bar-fill.green { background: var(--ov-green); }
+.ov-bar-fill.teal  { background: #0e9bb0; }
+
+/* ---------- Thanh sắp xếp ---------- */
+.ov-toolbar {
+  display: flex;
+}
+
+.ov-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #d3e0ff;
+  border-radius: 8px;
+  background: var(--ov-primary-tint);
+  color: var(--ov-primary);
+  font: inherit;
+  cursor: pointer;
+}
+.ov-sort strong {
+  font-weight: 700;
+}
+.ov-sort:hover {
+  background: #e1eaff;
+}
+
+/* ---------- Bố cục 2 cột ---------- */
+.ov-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 18px;
+  align-items: start;
+}
+
+.ov-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.ov-empty {
+  padding: 28px;
+  text-align: center;
+  color: var(--ov-muted);
+  background: var(--ov-surface);
+  border: 1px dashed var(--ov-border);
+  border-radius: 12px;
+}
+
+/* ---------- Thẻ Hub ---------- */
+.ov-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--ov-surface);
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+}
+
+.ov-hub.tone-red {
+  border: 2px solid var(--ov-red);
+  padding: 15px 17px;
+}
+.ov-hub.tone-amber {
+  border: 2px solid var(--ov-amber);
+  padding: 15px 17px;
+}
+.ov-hub.tone-gray {
+  background: #fbfbfd;
+}
+
+.ov-hub-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ov-hub-name h3 {
+  font-size: 16px;
+  font-weight: 700;
+}
+.ov-hub-name p {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--ov-muted);
+}
+
+.ov-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.ov-badge.tone-red   { background: var(--ov-red);        color: #fff; }
+.ov-badge.tone-amber { background: var(--ov-amber);      color: #fff; }
+.ov-badge.tone-green { background: var(--ov-primary-tint); color: var(--ov-primary); }
+.ov-badge.tone-gray  { background: var(--ov-red-tint);   color: var(--ov-red); }
+
+/* Số liệu: khối nền nhạt, 3 cột */
+.ov-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f3f6fd;
+}
+.ov-hub.tone-red .ov-metrics   { background: var(--ov-red-tint); }
+.ov-hub.tone-amber .ov-metrics { background: var(--ov-amber-tint); }
+.ov-hub.tone-gray .ov-metrics  { background: var(--ov-gray-tint); }
+
+.ov-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.ov-metric-label {
+  font-size: 12px;
+  color: var(--ov-muted);
+}
+.ov-metric strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ov-metric strong svg {
+  color: var(--ov-primary);
+  flex: none;
+}
+.ov-hub.tone-red .ov-metric strong svg   { color: var(--ov-red); }
+.ov-hub.tone-amber .ov-metric strong svg { color: var(--ov-amber); }
+.ov-hub.tone-gray .ov-metric strong svg  { color: var(--ov-gray); }
+
+.ov-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ---------- Cột phụ ---------- */
+.ov-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  position: sticky;
+  top: 16px;
+}
+
+.ov-alert-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid #f5c2bd;
+  border-radius: 12px;
+  background: var(--ov-red-tint);
+  color: var(--ov-red);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.ov-alert-card:hover {
+  background: #fde3e0;
+}
+.ov-alert-title {
+  flex: 1;
+  font-weight: 700;
+  color: var(--ov-text);
+}
+.ov-alert-count {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid #f5c2bd;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.ov-map-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--ov-surface);
+  border: 1px solid var(--ov-border);
+  border-radius: 12px;
+}
+.ov-map-card h2 {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.ov-map-svg {
+  width: 100%;
+  height: auto;
+  border-radius: 10px;
+  background: #eaf0f7;
+  border: 1px solid var(--ov-border);
+}
+.ov-map-roads path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.ov-map-empty {
+  display: grid;
+  place-items: center;
+  height: 150px;
+  border-radius: 10px;
+  background: #eaf0f7;
+  color: var(--ov-muted);
+}
+
+.ov-map-pin {
+  cursor: pointer;
+  outline: none;
+}
+.ov-map-pin-halo { opacity: 0.2; }
+.ov-map-pin-dot  { stroke: #fff; stroke-width: 2; }
+.ov-map-pin.tone-green .ov-map-pin-halo,
+.ov-map-pin.tone-green .ov-map-pin-dot { fill: var(--ov-green); }
+.ov-map-pin.tone-amber .ov-map-pin-halo,
+.ov-map-pin.tone-amber .ov-map-pin-dot { fill: var(--ov-amber); }
+.ov-map-pin.tone-red .ov-map-pin-halo,
+.ov-map-pin.tone-red .ov-map-pin-dot   { fill: var(--ov-red); }
+.ov-map-pin.tone-gray .ov-map-pin-halo,
+.ov-map-pin.tone-gray .ov-map-pin-dot  { fill: var(--ov-gray); }
+.ov-map-pin:hover .ov-map-pin-halo,
+.ov-map-pin:focus-visible .ov-map-pin-halo { opacity: 0.38; }
+
+.ov-map-pin-label {
+  font-size: 9.5px;
+  font-weight: 600;
+  fill: var(--ov-text);
+  paint-order: stroke;
+  stroke: #eaf0f7;
+  stroke-width: 3px;
+}
+
+.ov-map-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ov-muted);
+}
+.ov-map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.ov-map-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1100px) {
+  .ov-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ov-layout {
+    grid-template-columns: 1fr;
+  }
+  .ov-side {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .ov-stats {
+    grid-template-columns: 1fr;
+  }
+  .ov-title {
+    font-size: 21px;
+  }
+  .ov-hub-head {
+    flex-direction: column;
+  }
+  .ov-metrics {
+    grid-template-columns: 1fr;
+  }
+  .ov-actions .ov-btn {
+    flex: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ov-spin {
+    animation: none;
+  }
+}

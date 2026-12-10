@@ -12,7 +12,23 @@ import { DataStore } from './DataStore';
 
 export class SeedData {
   static seed(store: DataStore = DataStore.getInstance()): void {
-    if (store.hubs.size > 0) return;
+    if (store.hubs.size > 0) {
+      if (!store.hubs.has('HUB_KHTN')) {
+        const hubKhtn = new Hub('HUB_KHTN', 'Hub ĐH KHTN', 25, 0, 2, true, new Location(10.8755, 106.7991));
+        store.hubs.set(hubKhtn.hubId, hubKhtn);
+        for (let i = 1; i <= 4; i++) {
+          const slotId = `HUB_KHTN_SLOT_${i}`;
+          if (!store.parkingSlots.has(slotId)) {
+            store.parkingSlots.set(slotId, new ParkingSlot(slotId, hubKhtn.hubId, SlotStatus.AVAILABLE));
+          }
+        }
+        if (!store.chargingPorts.has('PORT_KHTN1')) {
+          store.chargingPorts.set('PORT_KHTN1', new ChargingPort('PORT_KHTN1', 'P-01', 'HUB_KHTN', 'TYPE_2', 7.4, PortStatus.AVAILABLE));
+        }
+        store.persistAll();
+      }
+      return;
+    }
 
     // 1. Seed Users (2 ACTIVE Students, 1 BLOCKED Student for TC-M1-09, 1 ACTIVE Operator)
     const stu1 = new Student('usr-stu-1', 'Nguyen Van A', 'student@hcmut.edu.vn', '0901234567', '2210001', UserStatus.ACTIVE);
@@ -28,10 +44,11 @@ export class SeedData {
     // 2. Seed VNU-HCM Hubs
     const hubKtxA = new Hub('HUB_KTX_A', 'Hub KTX Khu A', 20, 4, 2, true, new Location(10.8785, 106.8062));
     const hubKtxB = new Hub('HUB_KTX_B', 'Hub KTX Khu B', 25, 4, 2, true, new Location(10.8824, 106.7825));
+    const hubKhtn = new Hub('HUB_KHTN', 'Hub ĐH KHTN', 25, 0, 2, true, new Location(10.8755, 106.7991));
     const hubBk = new Hub('HUB_BK', 'Hub ĐH Bách Khoa', 20, 3, 2, true, new Location(10.8803, 106.8054));
     const hubMetro = new Hub('HUB_METRO', 'Hub Ga Metro', 15, 2, 2, true, new Location(10.8669, 106.8016));
 
-    for (const hub of [hubKtxA, hubKtxB, hubBk, hubMetro]) {
+    for (const hub of [hubKtxA, hubKtxB, hubKhtn, hubBk, hubMetro]) {
       store.hubs.set(hub.hubId, hub);
       for (let i = 1; i <= 4; i++) {
         const slotId = `${hub.hubId}_SLOT_${i}`;
@@ -44,6 +61,7 @@ export class SeedData {
       new ChargingPort('PORT_A1', 'P-01', 'HUB_KTX_A', 'TYPE_2', 7.4, PortStatus.AVAILABLE),
       new ChargingPort('PORT_A2', 'P-02', 'HUB_KTX_A', 'FAST_DC', 22.0, PortStatus.AVAILABLE),
       new ChargingPort('PORT_B1', 'P-01', 'HUB_KTX_B', 'TYPE_2', 7.4, PortStatus.AVAILABLE),
+      new ChargingPort('PORT_KHTN1', 'P-01', 'HUB_KHTN', 'TYPE_2', 7.4, PortStatus.AVAILABLE),
       new ChargingPort('PORT_BK1', 'P-01', 'HUB_BK', 'FAST_DC', 22.0, PortStatus.AVAILABLE),
       new ChargingPort('PORT_M1', 'P-01', 'HUB_METRO', 'FAST_DC', 22.0, PortStatus.AVAILABLE),
     ];
