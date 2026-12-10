@@ -65,16 +65,22 @@ function formatDateTime(iso: string): string {
 
 export const ChargingRegisterView: React.FC = () => {
   const { token } = useAuth();
-  const [hubId, setHubId] = useState('HUB_KTX_A');
-  const [portType, setPortType] = useState('');
+  const [step, setStep] = useState<Step>('form');
+  const [booking, setBooking] = useState<Booking | null>(null);
+
+  const [hubId, setHubId] = useState('HUB_KTX_B');
+  const [portType, setPortType] = useState('TYPE_2');
   const [ports, setPorts] = useState<ChargingPortItem[]>([]);
-  const [portId, setPortId] = useState('PORT_A1');
-  const [vehicleId, setVehicleId] = useState('PERSONAL_EV_01');
-  const [currentBattery, setCurrentBattery] = useState(25);
+  const [portId, setPortId] = useState('');
+  const [currentBattery, setCurrentBattery] = useState(30);
   const [targetBattery, setTargetBattery] = useState(90);
-  const [startTimeLocal, setStartTimeLocal] = useState(() => {
+  const [dateLocal, setDateLocal] = useState(() => {
     const d = new Date(Date.now() + 5 * 60_000);
-    return new Date(d.getTime() - d.getTimezoneOffset() * 60_000).toISOString().slice(0, 16);
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  });
+  const [timeLocal, setTimeLocal] = useState(() => {
+    const d = new Date(Date.now() + 5 * 60_000);
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   });
   const [estimatedMinutes, setEstimatedMinutes] = useState<number | null>(null);
   const [registration, setRegistration] = useState<RegistrationSuccessData | null>(null);
@@ -95,11 +101,7 @@ export const ChargingRegisterView: React.FC = () => {
     try {
       const qs = new URLSearchParams({ hubId: targetHub });
       if (targetType) qs.set('portType', targetType);
-      const res = await apiRequest<ApiEnvelope<ChargingPortItem[]>>(
-        `/charging/ports?${qs.toString()}`,
-        {},
-        token,
-      );
+      const res = await apiRequest<ApiEnvelope<ChargingPortItem[]>>(`/charging/ports?${qs.toString()}`, {}, token);
       const list = res.data ?? [];
       setPorts(list);
       if (list.length > 0) {
@@ -139,9 +141,23 @@ export const ChargingRegisterView: React.FC = () => {
     } finally {
       setCalculating(false);
     }
-  };
+    const t = setTimeout(async () => {
+      try {
+        const res = await apiRequest<ApiEnvelope<{ durationMinutes: number }>>(
+          '/charging/calculate',
+          { method: 'POST', body: JSON.stringify({ currentBattery, targetBattery, portId }) },
+          token,
+        );
+        setEstimatedMinutes(res.data?.durationMinutes ?? null);
+      } catch (err) {
+        setError((err as Error).message);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [portId, currentBattery, targetBattery]);
 
-  const handleRegisterCharging = async () => {
+  const handleRegister = async () => {
     if (!portId) {
       setError('Không có cổng sạc khả dụng để đăng ký.');
       return;
@@ -150,21 +166,14 @@ export const ChargingRegisterView: React.FC = () => {
     setError('');
     setRegistration(null);
     try {
-      const startIso = new Date(startTimeLocal).toISOString();
+      const startIso = new Date(`${dateLocal}T${timeLocal}`).toISOString();
       const res = await apiRequest<
         ApiEnvelope<{ qrCode: string; schedule: { scheduleId: string; startTime: string; endTime: string } }>
       >(
         '/charging/register',
         {
           method: 'POST',
-          body: JSON.stringify({
-            vehicleId: vehicleId.trim() || 'PERSONAL_EV',
-            hubId,
-            portId,
-            currentBattery,
-            targetBattery,
-            startTime: startIso,
-          }),
+          body: JSON.stringify({ vehicleId: VEHICLE.id, hubId, portId, currentBattery, targetBattery, startTime: startIso }),
         },
         token,
       );

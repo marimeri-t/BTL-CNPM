@@ -749,6 +749,7 @@
 
 .m3-otp-verify-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 14px;
@@ -759,6 +760,8 @@
 }
 
 .m3-otp-verify-bar input {
+  flex: 0 1 160px;
+  min-width: 0;
   width: 160px;
   min-height: 42px;
   padding: 0 12px;
@@ -768,6 +771,13 @@
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 2px;
+  text-align: center;
+}
+
+.m3-otp-verify-bar .m3-btn {
+  flex: 1 1 220px;
+  min-width: 0;
+  white-space: normal;
   text-align: center;
 }
 
@@ -822,6 +832,12 @@
   overflow: hidden;
   border-radius: 9px;
   background: #eef1ff;
+}
+
+.m3-pickup-map {
+  height: 280px;
+  overflow: hidden;
+  border-radius: 9px;
 }
 
 .m3-map-img {
@@ -1338,6 +1354,12 @@
   }
 
   .m3-otp-verify-bar input {
+    flex: none;
+    width: 100%;
+  }
+
+  .m3-otp-verify-bar .m3-btn {
+    flex: none;
     width: 100%;
   }
 }

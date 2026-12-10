@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
@@ -18,13 +18,14 @@ import {
 import { apiRequest } from '../../shared/apiClient';
 import { useAuth } from '../../shared/AuthContext';
 import { ApiEnvelope } from '../../shared/types';
+import { VnuRealMap, type MapHubPin } from '../search-view/VnuRealMap';
 import { PERSONAL_PARKING_CHECKIN_HOLD_MINUTES } from './reservationRules';
 import {
   ConfirmCancelModal,
   CountdownHeader,
+  GeoCoords,
   HubSummary,
   QrCodeSvg,
-  RouteMapPreview,
   formatCountdownMMSS,
   formatDateShort,
   formatOtpSpaced,
@@ -32,6 +33,7 @@ import {
   formatSlotLabel,
   formatTimeHHMM,
   getHubDisplayName,
+  requestBrowserGeo,
 } from './M3Primitives';
 
 interface ParkingSlotItem {
@@ -61,21 +63,19 @@ interface ActiveParkingPayload {
 type ParkingScreen = 'booking' | 'success' | 'qr' | 'ticket';
 type ExtendOptionId = '+1h' | '+2h' | '+4h' | 'eod';
 
-function todayDateInput(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
-
-function defaultArrivalInput(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function defaultLeaveInput(): string {
-  const endOfDay = new Date();
-  endOfDay.setHours(23, 59, 0, 0);
-  const d = new Date(Math.min(Date.now() + 4 * 60 * 60 * 1000, endOfDay.getTime()));
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+function defaultParkingSchedule() {
+  const start = new Date(Date.now() + 30 * 60 * 1000);
+  start.setSeconds(0, 0);
+  let end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
+  if (end.getDate() !== start.getDate()) {
+    start.setDate(start.getDate() + 1);
+    start.setHours(8, 0, 0, 0);
+    end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
+  }
+  const date = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-${String(start.getDate()).padStart(2, '0')}`;
+  const arrival = `${String(start.getHours()).padStart(2, '0')}:${String(start.getMinutes()).padStart(2, '0')}`;
+  const leave = `${String(end.getHours()).padStart(2, '0')}:${String(end.getMinutes()).padStart(2, '0')}`;
+  return { date, arrival, leave };
 }
 
 function combineDateAndTime(dateStr: string, timeStr: string): Date {
@@ -114,13 +114,15 @@ export const PersonalParkingFlow: React.FC<{
 
   const [screen, setScreen] = useState<ParkingScreen>('booking');
   const [hubs, setHubs] = useState<HubSummary[]>([]);
+  const [userCoords, setUserCoords] = useState<GeoCoords | null>(null);
   const [parkingHubId, setParkingHubId] = useState(preselectedHubId || '');
   const [slots, setSlots] = useState<ParkingSlotItem[]>([]);
   const [selectedSlotId, setSelectedSlotId] = useState(preselectedSlotId || '');
 
-  const [dateStr, setDateStr] = useState(todayDateInput);
-  const [arrivalTime, setArrivalTime] = useState(defaultArrivalInput);
-  const [leaveTime, setLeaveTime] = useState(defaultLeaveInput);
+  const [initialSchedule] = useState(defaultParkingSchedule);
+  const [dateStr, setDateStr] = useState(initialSchedule.date);
+  const [arrivalTime, setArrivalTime] = useState(initialSchedule.arrival);
+  const [leaveTime, setLeaveTime] = useState(initialSchedule.leave);
   const [licensePlate, setLicensePlate] = useState('');
 
   const [activeTicket, setActiveTicket] = useState<ParkingTicketData | null>(null);
@@ -136,6 +138,12 @@ export const PersonalParkingFlow: React.FC<{
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    void requestBrowserGeo().then((coords) => {
+      if (coords) setUserCoords(coords);
+    });
   }, []);
 
   useEffect(() => {
@@ -236,11 +244,13 @@ export const PersonalParkingFlow: React.FC<{
   }, [token]);
 
   const handleReserveParking = async () => {
-    if (!selectedSlotId) return;
     setBusy(true);
     setError('');
     setMessage('');
     try {
+      if (!selectedSlotId) {
+        throw new Error('Vui lòng chọn một ô đỗ còn trống trước khi xác nhận.');
+      }
       const startDate = combineDateAndTime(dateStr, arrivalTime);
       const endDate = combineDateAndTime(dateStr, leaveTime);
       const normalizedPlate = licensePlate.trim();
@@ -277,8 +287,8 @@ export const PersonalParkingFlow: React.FC<{
       setScreen('success');
       await loadParkingSlots(parkingHubId);
     } catch (err) {
-      setError((err as Error).message);
       await loadParkingSlots(parkingHubId);
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
@@ -381,6 +391,21 @@ export const PersonalParkingFlow: React.FC<{
 
   const ticketHubId = activeTicket?.hubId || parkingHubId;
   const ticketHubName = getHubDisplayName(hubs, ticketHubId, activeTicket?.hubName);
+  const parkingMapHubs = useMemo<MapHubPin[]>(
+    () =>
+      hubs.map((hub) => ({
+        hubId: hub.hubId,
+        name: hub.name,
+        availableVehicles: hub.availableVehicles,
+        latitude: hub.location.latitude,
+        longitude: hub.location.longitude,
+      })),
+    [hubs],
+  );
+  const parkingMapUserLocation = useMemo(
+    () => (userCoords ? { ...userCoords, label: 'Vị trí của bạn' } : null),
+    [userCoords],
+  );
 
   // --- SCREEN: UC09 SUCCESS (Figma Image 3) ---
   if (screen === 'success' && activeTicket) {
@@ -552,7 +577,19 @@ export const PersonalParkingFlow: React.FC<{
                 <h2>Vị trí trạm đỗ</h2>
                 <span className="m3-pill m3-pill-blue">{ticketHubName}</span>
               </div>
-              <RouteMapPreview originLabel={ticketHubName} variant="clean" />
+              <div className="m3-pickup-map">
+                <VnuRealMap
+                  hubs={parkingMapHubs}
+                  userLocation={parkingMapUserLocation}
+                  expanded={false}
+                  focusHubId={ticketHubId}
+                  onLocateMe={() => {
+                    void requestBrowserGeo().then((coords) => {
+                      if (coords) setUserCoords(coords);
+                    });
+                  }}
+                />
+              </div>
             </section>
 
             {error && (
@@ -922,7 +959,7 @@ export const PersonalParkingFlow: React.FC<{
             <button
               type="button"
               className="m3-btn m3-btn-primary m3-grow"
-              disabled={busy || !selectedSlotId}
+              disabled={busy}
               onClick={() => void handleReserveParking()}
             >
               <CheckCircle2 size={16} /> Xác nhận đặt chỗ đỗ
