@@ -19,6 +19,7 @@ import {
 import { apiRequest } from '../../shared/apiClient';
 import { useAuth } from '../../shared/AuthContext';
 import { ApiEnvelope } from '../../shared/types';
+import { VnuRealMap, type MapHubPin } from '../search-view/VnuRealMap';
 import { MIN_RENTAL_BATTERY_LEVEL, VEHICLE_PICKUP_HOLD_MINUTES } from './reservationRules';
 import {
   ConfirmCancelModal,
@@ -295,6 +296,21 @@ export const VehicleReservationFlow: React.FC<{
   const returnHubObj = hubs.find((h) => h.hubId === activeReturnHubId);
   const originHubName = getHubDisplayName(hubs, activeOriginHubId, reservationDetail?.originHubName);
   const returnHubName = getHubDisplayName(hubs, activeReturnHubId, reservationDetail?.returnHubName);
+  const pickupMapHubs = useMemo<MapHubPin[]>(
+    () =>
+      hubs.map((hub) => ({
+        hubId: hub.hubId,
+        name: hub.name,
+        availableVehicles: hub.availableVehicles,
+        latitude: hub.location.latitude,
+        longitude: hub.location.longitude,
+      })),
+    [hubs],
+  );
+  const pickupMapUserLocation = useMemo(
+    () => (userCoords ? { ...userCoords, label: 'Vị trí của bạn' } : null),
+    [userCoords],
+  );
 
   const originDistanceKm = useMemo(() => {
     return userCoords && originHubObj ? haversineKm(userCoords, originHubObj.location) : null;
@@ -760,7 +776,19 @@ export const VehicleReservationFlow: React.FC<{
                 </h2>
                 <span className="m3-pill m3-pill-blue">{originHubName}</span>
               </div>
-              <RouteMapPreview originLabel={originHubName} destinationLabel={returnHubName} />
+              <div className="m3-pickup-map">
+                <VnuRealMap
+                  hubs={pickupMapHubs}
+                  userLocation={pickupMapUserLocation}
+                  expanded={false}
+                  focusHubId={activeOriginHubId}
+                  onLocateMe={() => {
+                    void requestBrowserGeo().then((coords) => {
+                      if (coords) setUserCoords(coords);
+                    });
+                  }}
+                />
+              </div>
               <p className="m3-caption">
                 Khu vực trạm {originHubName} · Điểm trả dự kiến: {returnHubName} (
                 {reservationDetail.returnSlotId ? formatSlotLabel(reservationDetail.returnSlotId) : 'Đã giữ chỗ'}).

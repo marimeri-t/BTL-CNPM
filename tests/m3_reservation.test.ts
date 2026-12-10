@@ -105,6 +105,48 @@ describe('Module 3: Reservation, Usage & Personal Parking (TC-M3-01 .. TC-M3-21)
     );
   });
 
+  it('UC09: Cancelling an unchecked-in parking ticket releases its slot', () => {
+    const parking = new PersonalParkingService(store);
+    const start = new Date(Date.now() + 60_000);
+    const end = new Date(Date.now() + 3600_000);
+    const slotId = 'HUB_KTX_A_SLOT_3';
+    const ticket = parking.reserveSlotForPersonalVehicle(
+      'usr-stu-1',
+      slotId,
+      start,
+      end,
+      '59-ABC-123.45',
+    );
+
+    expect(store.findById<ParkingSlot>('parkingSlots', slotId)?.status).toBe(SlotStatus.RESERVED);
+    expect(parking.cancelPersonalParking(ticket.ticketId, 'usr-stu-1')).toBe(true);
+    expect(store.parkingTickets.get(ticket.ticketId)?.status).toBe('CANCELLED');
+    expect(store.findById<ParkingSlot>('parkingSlots', slotId)?.status).toBe(SlotStatus.AVAILABLE);
+    expect(parking.getAvailableSlots('HUB_KTX_A', start, end).some((slot) => slot.slotId === slotId)).toBe(true);
+  });
+
+  it('UC09: Checking in occupies only the ticketed parking slot', () => {
+    const parking = new PersonalParkingService(store);
+    const start = new Date(Date.now() - 30_000);
+    const end = new Date(Date.now() + 3600_000);
+    const slotId = 'HUB_KTX_A_SLOT_3';
+    const otherSlotId = 'HUB_KTX_A_SLOT_4';
+    const ticket = parking.reserveSlotForPersonalVehicle(
+      'usr-stu-1',
+      slotId,
+      start,
+      end,
+      '59-ABC-123.45',
+    );
+
+    parking.checkInParking(ticket.ticketId, 'usr-stu-1');
+
+    expect(store.parkingTickets.get(ticket.ticketId)?.checkedInAt).toBeTruthy();
+    expect(store.findById<ParkingSlot>('parkingSlots', slotId)?.status).toBe(SlotStatus.OCCUPIED);
+    expect(store.findById<ParkingSlot>('parkingSlots', otherSlotId)?.status).toBe(SlotStatus.AVAILABLE);
+    expect(parking.getAvailableSlots('HUB_KTX_A', start, end).some((slot) => slot.slotId === slotId)).toBe(false);
+  });
+
   it('UC09-A3: Auto-expires unchecked-in parking ticket after 15 minutes and logs notification', () => {
     const parking = new PersonalParkingService(store);
     const start = new Date(Date.now() + 60_000);
@@ -126,6 +168,30 @@ describe('Module 3: Reservation, Usage & Personal Parking (TC-M3-01 .. TC-M3-21)
     expect(store.parkingTickets.get(ticket.ticketId)?.status).toBe('EXPIRED');
     expect(store.findById<ParkingSlot>('parkingSlots', 'HUB_KTX_A_SLOT_4')?.status).toBe(SlotStatus.AVAILABLE);
     expect(store.notificationLogs.size).toBe(1);
+  });
+
+  it('UC09: Completes a checked-in parking ticket after its end time and releases the slot', () => {
+    const parking = new PersonalParkingService(store);
+    const slotId = 'HUB_KTX_A_SLOT_4';
+    const start = new Date(Date.now() - 30_000);
+    const end = new Date(Date.now() + 60 * 60_000);
+    const ticket = parking.reserveSlotForPersonalVehicle(
+      'usr-stu-1',
+      slotId,
+      start,
+      end,
+      '59-ABC-123.45',
+    );
+
+    parking.checkInParking(ticket.ticketId, 'usr-stu-1');
+    const record = store.parkingTickets.get(ticket.ticketId)!;
+    record.ticket.endTime = new Date(Date.now() - 1_000);
+    store.save('parkingTickets', ticket.ticketId, record);
+
+    parking.expireTimedOutParkingTickets();
+
+    expect(store.parkingTickets.get(ticket.ticketId)?.status).toBe('COMPLETED');
+    expect(store.findById<ParkingSlot>('parkingSlots', slotId)?.status).toBe(SlotStatus.AVAILABLE);
   });
 
   it('TC-M3-06 & UC06-E3: Rejects reservation for vehicle with battery <= 20% and marks NEEDS_CHARGING', () => {

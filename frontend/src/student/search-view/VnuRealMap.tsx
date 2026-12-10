@@ -13,7 +13,8 @@ interface VnuRealMapProps {
   hubs: MapHubPin[];
   userLocation?: { latitude: number; longitude: number; label?: string } | null;
   expanded: boolean;
-  onSelectHub: (hubId: string) => void;
+  focusHubId?: string;
+  onSelectHub?: (hubId: string) => void;
   onLocateMe?: () => void;
 }
 
@@ -25,10 +26,28 @@ const VNU_CAMPUS_PINS: Record<string, [number, number]> = {
   HUB_METRO: [10.880313, 106.814790], // Ga Metro Suối Tiên - Bến xe Miền Đông mới (Xa lộ Hà Nội)
   KHTN_LinhTrung : [10.875624485269478, 106.79931574828005],
 };
+
+const FALLBACK_PINS: [number, number][] = [
+  [10.881757, 106.783073],
+  [10.877806, 106.805889],
+  [10.8805, 106.8054],
+  [10.8786, 106.8118],
+];
+
+function getHubCoordinates(hub: MapHubPin, index: number): [number, number] {
+  return (
+    VNU_CAMPUS_PINS[hub.hubId] ??
+    (hub.latitude && hub.longitude
+      ? [hub.latitude, hub.longitude]
+      : FALLBACK_PINS[index % FALLBACK_PINS.length])
+  );
+}
+
 export const VnuRealMap: React.FC<VnuRealMapProps> = ({
   hubs,
   userLocation,
   expanded,
+  focusHubId,
   onSelectHub,
   onLocateMe,
 }) => {
@@ -43,11 +62,11 @@ export const VnuRealMap: React.FC<VnuRealMapProps> = ({
       center: [10.8792, 106.8035],
       zoom: 14,
       zoomControl: false,
-      attributionControl: false,
     });
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 19,
+      attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
 
     layerGroupRef.current = L.layerGroup().addTo(map);
@@ -67,6 +86,14 @@ export const VnuRealMap: React.FC<VnuRealMapProps> = ({
     }, 150);
   }, [expanded]);
 
+  useEffect(() => {
+    const map = mapRef.current;
+    const focusIndex = hubs.findIndex((hub) => hub.hubId === focusHubId);
+    if (!map || focusIndex < 0) return;
+
+    map.setView(getHubCoordinates(hubs[focusIndex], focusIndex), 14, { animate: false });
+  }, [focusHubId, hubs]);
+
   // Vẽ các Pin Hub + Chấm đỏ Vị trí hiện tại của người dùng
   useEffect(() => {
     const map = mapRef.current;
@@ -75,27 +102,19 @@ export const VnuRealMap: React.FC<VnuRealMapProps> = ({
 
     group.clearLayers();
 
-    const fallbackList: [number, number][] = [
-      [10.881757, 106.783073],
-      [10.877806, 106.805889],
-      [10.8805, 106.8054],
-      [10.8786, 106.8118],
-    ];
-
     // 1. Vẽ các ghim Hub xanh dương
     hubs.forEach((h, idx) => {
-      const coords =
-        VNU_CAMPUS_PINS[h.hubId] ??
-        (h.latitude && h.longitude ? [h.latitude, h.longitude] : fallbackList[idx % fallbackList.length]);
+      const coords = getHubCoordinates(h, idx);
 
       const shortName = h.name.replace(/^Hub\s+/i, '');
       const emoji = h.hubId.includes('METRO') ? '🚆' : h.hubId.includes('BK') ? '🎓' : '🛵';
+      const isFocused = h.hubId === focusHubId;
 
       const icon = L.divIcon({
         className: 'vnu-hub-marker',
         html: `
-          <div style="display:flex;flex-direction:column;align-items:center;cursor:pointer;width:36px;">
-            <div style="width:36px;height:36px;border-radius:9999px;background:#0052CC;color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,82,204,0.35);">
+          <div style="display:flex;flex-direction:column;align-items:center;cursor:${onSelectHub ? 'pointer' : 'default'};width:36px;">
+            <div style="width:36px;height:36px;border-radius:9999px;background:${isFocused ? '#078450' : '#0052CC'};color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;border:2px solid #fff;box-shadow:0 4px 10px rgba(0,82,204,0.35);">
               ${emoji}
             </div>
             <div style="margin-top:4px;background:#fff;color:#0f172a;font-size:11px;font-weight:700;padding:2px 8px;border-radius:8px;border:1px solid #e2e8f0;box-shadow:0 2px 6px rgba(15,23,42,0.12);white-space:nowrap;">
@@ -107,8 +126,8 @@ export const VnuRealMap: React.FC<VnuRealMapProps> = ({
         iconAnchor: [18, 18],
       });
 
-      const marker = L.marker(coords, { icon });
-      marker.on('click', () => onSelectHub(h.hubId));
+      const marker = L.marker(coords, { icon, interactive: Boolean(onSelectHub) });
+      if (onSelectHub) marker.on('click', () => onSelectHub(h.hubId));
       marker.addTo(group);
     });
 
@@ -131,7 +150,7 @@ export const VnuRealMap: React.FC<VnuRealMapProps> = ({
 
       L.marker(userCoords, { icon: userIcon, zIndexOffset: 1000 }).addTo(group);
     }
-  }, [hubs, userLocation, onSelectHub]);
+  }, [focusHubId, hubs, userLocation, onSelectHub]);
 
   const handleFocusUser = () => {
     if (onLocateMe) onLocateMe();

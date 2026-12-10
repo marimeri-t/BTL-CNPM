@@ -100,6 +100,7 @@ export class ReservationControllers {
   }
 
   getMyActiveState(req: AuthenticatedRequest, res: Response): void {
+    this.personalParkingService.expireTimedOutParkingTickets();
     const store = DataStore.getInstance();
     const studentId = req.user!.userId;
     const activeStatuses = new Set([
