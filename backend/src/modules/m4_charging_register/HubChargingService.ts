@@ -94,4 +94,39 @@ export class HubChargingService {
       return schedule;
     }, `port:${portId}`);
   }
+  cancelChargingSchedule(studentId: string, scheduleId: string, _reason?: string): ChargingSchedule {
+    const found = this.store.findById<StoredChargingScheduleRecord>('chargingSchedules', scheduleId);
+    if (!found) {
+      throw new Error('Không tìm thấy lịch sạc.');
+    }
+    const portId = found.schedule.portId;
+
+    return this.store.withTransaction(() => {
+      const rec = this.store.findById<StoredChargingScheduleRecord>('chargingSchedules', scheduleId);
+      if (!rec) {
+        throw new Error('Không tìm thấy lịch sạc.');
+      }
+      const schedule = rec.schedule;
+
+      if (schedule.studentId !== studentId) {
+        throw new Error('Bạn không có quyền hủy lịch sạc này.');
+      }
+      if (schedule.status === ScheduleStatus.CANCELLED) {
+        throw new Error('Lịch sạc này đã được hủy trước đó.');
+      }
+      if (schedule.status !== ScheduleStatus.CONFIRMED && schedule.status !== ScheduleStatus.APPLIED) {
+        throw new Error('Lịch sạc đang hoặc đã sạc xong, không thể hủy.');
+      }
+
+      schedule.status = ScheduleStatus.CANCELLED;
+      this.store.save<StoredChargingScheduleRecord>('chargingSchedules', scheduleId, rec);
+
+      const port = this.store.findById<ChargingPort>('chargingPorts', portId);
+      if (port && port.status === PortStatus.RESERVED) {
+        port.updateStatus(PortStatus.AVAILABLE);
+        this.store.save('chargingPorts', portId, port);
+      }
+      return schedule;
+    }, `port:${portId}`);
+  }
 }
