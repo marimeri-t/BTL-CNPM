@@ -16,8 +16,8 @@ interface ChargingPortItem {
 interface Booking {
   scheduleId: string;
   qrCode: string;
-  startTime: string; 
-  endTime: string; 
+  startTime: string;
+  endTime: string;
   hubLabel: string;
   portLabel: string;
   pillar: string;
@@ -42,11 +42,12 @@ const PORT_TYPES = [
 ];
 
 const VEHICLE = { id: '59-P1 832.94', name: 'Xe máy điện VinFast Feliz' };
-const CANCEL_ENDPOINT = '/charging/cancel';
-const CANCEL_REASONS = ['Thay đổi kế hoạch di chuyển', 'Đặt nhầm giờ hoặc cổng sạc', 'Muốn đổi sang Hub khác', 'Lý do khác'];
-const BATTERY_CAPACITY_KWH = 9; 
-const pad = (n: number) => String(n).padStart(2, '0');
 
+const cancelEndpoint = (scheduleId: string) => `/charging/schedules/${encodeURIComponent(scheduleId)}/cancel`;
+const CANCEL_REASONS = ['Thay đổi kế hoạch di chuyển', 'Đặt nhầm giờ hoặc cổng sạc', 'Muốn đổi sang Hub khác', 'Lý do khác'];
+const BATTERY_CAPACITY_KWH = 9;
+
+const pad = (n: number) => String(n).padStart(2, '0');
 const fmtTime = (iso: string) => {
   const d = new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -291,7 +292,7 @@ const ProgressView: React.FC<{ booking: Booking; hubPlace: string; onStop: () =>
 
   const totalKwh = ((booking.targetBattery - booking.currentBattery) / 100) * BATTERY_CAPACITY_KWH;
   const chargedKwh = totalKwh * ratio;
-  const powerKw = booking.powerOutput * 0.97; 
+  const powerKw = booking.powerOutput * 0.97;
   const amps = Math.round((powerKw * 1000) / 220);
 
   const R = 88;
@@ -517,6 +518,7 @@ export const ChargingRegisterView: React.FC = () => {
 
   useEffect(() => {
     void searchPorts(hubId, portType);
+
   }, [token]);
 
   useEffect(() => {
@@ -537,6 +539,7 @@ export const ChargingRegisterView: React.FC = () => {
       }
     }, 300);
     return () => clearTimeout(t);
+
   }, [portId, currentBattery, targetBattery]);
 
   const handleRegister = async () => {
@@ -596,8 +599,8 @@ export const ChargingRegisterView: React.FC = () => {
     setCancelError('');
     try {
       await apiRequest<ApiEnvelope<unknown>>(
-        CANCEL_ENDPOINT,
-        { method: 'POST', body: JSON.stringify({ scheduleId: booking.scheduleId, reason }) },
+        cancelEndpoint(booking.scheduleId),
+        { method: 'POST', body: JSON.stringify({ reason }) },
         token,
       );
       const id = booking.scheduleId;
@@ -616,7 +619,7 @@ export const ChargingRegisterView: React.FC = () => {
     setShowCancel(true);
   };
 
-  if (step !== 'form' && booking) {
+    if (step !== 'form' && booking) {
     const view =
       step === 'success' ? (
         <SuccessView booking={booking} onNext={() => setStep('order')} onHome={backToForm} />
@@ -641,7 +644,7 @@ export const ChargingRegisterView: React.FC = () => {
     );
   }
 
-  const inputCls = 'w-full bg-indigo-50 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-300';
+    const inputCls = 'w-full bg-indigo-50 rounded-lg px-3 py-2.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-300';
 
   return (
     <section>
@@ -654,8 +657,7 @@ export const ChargingRegisterView: React.FC = () => {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
-        {/* ----- Cột trái ----- */}
-        <div className="space-y-4">
+                <div className="space-y-4">
           <Card className="p-5">
             <SectionTitle
               n={1}
@@ -742,7 +744,7 @@ export const ChargingRegisterView: React.FC = () => {
           </Card>
         </div>
 
-        <Card className="p-5">
+                <Card className="p-5">
           <SectionTitle n={4} title="Chọn ngày & khung giờ sạc" />
           <label className="block text-xs font-semibold text-slate-700 mb-1">Ngày sạc</label>
           <input type="date" className={inputCls} value={dateLocal} onChange={(e) => setDateLocal(e.target.value)} />
