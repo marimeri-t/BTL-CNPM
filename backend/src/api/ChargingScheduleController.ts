@@ -11,6 +11,7 @@ export class ChargingScheduleController {
     this.router.get('/ports', requireAuth([Role.STUDENT]), this.searchAvailablePorts.bind(this));
     this.router.post('/calculate', requireAuth([Role.STUDENT]), this.calculateChargingTime.bind(this));
     this.router.post('/register', requireAuth([Role.STUDENT]), this.confirmScheduleRegistration.bind(this));
+    this.router.post('/schedules/:scheduleId/cancel', requireAuth([Role.STUDENT]), this.cancelSchedule.bind(this));
   }
 
   searchAvailablePorts(req: AuthenticatedRequest, res: Response): void {
@@ -57,6 +58,21 @@ export class ChargingScheduleController {
           schedule,
           qrCode: `CHARGE_QR:${schedule.scheduleId}:${schedule.portId}`,
         },
+      });
+    } catch (err) {
+      res.status(409).json({ success: false, message: (err as Error).message });
+    }
+  }
+  cancelSchedule(req: AuthenticatedRequest, res: Response): void {
+    try {
+      const scheduleId = String(req.params.scheduleId);
+      const reason = req.body?.reason ? String(req.body.reason) : undefined;
+      const schedule = this.chargingService.cancelChargingSchedule(req.user!.userId, scheduleId, reason);
+      WebSocketBroadcaster.broadcast('RESOURCE_UPDATED', { type: 'CHARGING_CANCELLED', portId: schedule.portId });
+      res.json({
+        success: true,
+        message: 'Đã hủy lịch sạc.',
+        data: { scheduleId: schedule.scheduleId, status: 'CANCELLED' },
       });
     } catch (err) {
       res.status(409).json({ success: false, message: (err as Error).message });
